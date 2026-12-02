@@ -1,0 +1,21 @@
+[package]
+name = "calciria"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "A modular numerical computing library for Rust."
+license = "MIT"
+repository = "https://github.com/MatveyIvanov/calciria"
+readme = "README.md"
+keywords = ["mathematics", "numerical", "linear-algebra", "matrix"]
+categories = ["mathematics", "science"]
+
+[features]
+default = []
+linalg = []
+
+[package.metadata.docs.rs]
+all-features = true
+
+[package.metadata.tooling]
+mdbook-version = "0.5.4"
