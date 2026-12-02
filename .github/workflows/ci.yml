@@ -39,6 +39,11 @@ jobs:
           persist-credentials: false
       - name: Install Rust
         run: rustup toolchain install ${{ matrix.rust }} --profile minimal --no-self-update
+      - name: Prepare build directories for Windows MSRV
+        if: runner.os == 'Windows' && matrix.rust == '1.85.0'
+        shell: pwsh
+        # Precreate both build roots to avoid Rust 1.85.0's unsupported directory rename.
+        run: New-Item -ItemType Directory -Force -Path "target/${{ matrix.platform.target }}" | Out-Null
       - name: Test minimal features
         run: cargo +${{ matrix.rust }} test --locked --no-default-features --target ${{ matrix.platform.target }}
       - name: Test linear algebra feature
