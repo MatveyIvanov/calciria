@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTDOCFLAGS: -D warnings
+
+jobs:
+  test:
+    name: Test (${{ matrix.platform.target }}, Rust ${{ matrix.rust }})
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        rust: ["1.85.0", "1.100.1", stable]
+        platform:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - runner: macos-15
+            target: aarch64-apple-darwin
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - runner: windows-2022
+            target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install ${{ matrix.rust }} --profile minimal --no-self-update
+      - name: Prepare build directories for Windows MSRV
+        if: runner.os == 'Windows' && matrix.rust == '1.85.0'
+        shell: pwsh
+        # Precreate both build roots to avoid Rust 1.85.0's unsupported directory rename.
+        run: New-Item -ItemType Directory -Force -Path "target/${{ matrix.platform.target }}" | Out-Null
+      - name: Test minimal features
+        run: cargo +${{ matrix.rust }} test --locked --no-default-features --target ${{ matrix.platform.target }}
+      - name: Test linear algebra feature
+        run: cargo +${{ matrix.rust }} test --locked --features linalg --target ${{ matrix.platform.target }}
+
+  quality:
+    name: Formatting and Clippy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install development toolchain
+        run: rustup toolchain install --no-self-update
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy (minimal)
+        run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
+      - name: Clippy (linear algebra)
+        run: cargo clippy --locked --all-targets --features linalg -- -D warnings
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install development toolchain
+        run: rustup toolchain install --no-self-update
+      - name: Check local documentation links
+        run: python3 scripts/check-docs.py
+      - name: Build minimal API reference
+        run: cargo doc --locked --no-deps --no-default-features
+      - name: Build full API reference
+        run: cargo doc --locked --no-deps --all-features
+      - name: Install mdBook
+        run: cargo install mdbook --version 0.5.4 --locked
+      - name: Build manual
+        run: mdbook build docs

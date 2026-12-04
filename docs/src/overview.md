@@ -1,0 +1,45 @@
+# Scope
+
+Calciria is an MIT-licensed Rust library for numerical building blocks with
+explicit ownership, documented mathematical assumptions, and verifiable
+numerical behavior. The Cargo package and crate are named `calciria`. The first
+release is planned around dense linear algebra and square linear systems
+\\(Ax=b\\). [Calciria repository](https://github.com/MatveyIvanov/calciria)
+
+## Implementation status
+
+The repository currently contains a library scaffold with an empty default
+feature set and a reserved `linalg` feature. Container types and numerical
+algorithms are planned work.
+
+## Planned v0.1 capabilities
+
+| Area | Scope |
+| --- | --- |
+| Containers | Owning `Matrix<T = f64>` and `Vector<T = f64>` with runtime dimensions |
+| Construction and access | Construction from data, dimension queries, checked access, indexing, explicit element changes |
+| Initialization | Zero matrices and vectors and identity matrices for `f64` |
+| Matrix operations | Addition, subtraction, scalar multiplication, matrix multiplication, matrix-vector multiplication, transpose |
+| Vector operations | Addition, subtraction, scalar multiplication, dot product, Euclidean norm |
+| Comparison | Exact element-wise equality where supported; separate approximate comparison for `f64` |
+| Linear systems | LU with partial pivoting, reusable factors, and a one-shot solve with vector right-hand side and result |
+
+Storage and access are generic. Numerical operations in v0.1 support `f64`.
+Matrix and vector sizes are fixed after construction; their elements may be
+changed explicitly. Arithmetic and transpose produce new owned results.
+
+## Extension boundaries
+
+Future scalar types share the generic containers. Each numerical implementation
+must specify the scalar operations and precision model it needs. New domains
+can introduce their own feature-gated modules and use the existing containers
+where the semantics match.
+
+Borrowed views will be distinct types whose lifetimes and mutability describe
+their access to existing storage. Output-buffer operations and internal
+parallelism require explicit APIs or modes. Their contracts must be designed
+before they are introduced.
+
+The [architecture](architecture.md) defines these boundaries. The
+[open decisions](open-decisions.md) distinguish unresolved API details from
+decisions needed for a release.

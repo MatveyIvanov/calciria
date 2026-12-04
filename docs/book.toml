@@ -1,0 +1,13 @@
+[book]
+title = "Calciria"
+description = "Scope, architecture, numerical contracts, and engineering rules for Calciria."
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+create-missing = false
+
+[output.html]
+mathjax-support = true
+git-repository-url = "https://github.com/MatveyIvanov/calciria"
