@@ -59,7 +59,8 @@ in every behavior change:
   comparisons and document any differences in the measured work.
 - Update affected API documentation, manual contracts, and changelog entries.
   Resolve the relevant entries in [open decisions](open-decisions.md). Use an
-  ADR for substantial architectural or public-contract decisions.
+  ADR for a new or changed shared architectural principle under the
+  [scope policy](adr/index.md#scope).
 - Pass the relevant local checks and CI, preserving the base/`linalg` boundary,
   MSRV, supported targets, safe-Rust policy, and runtime dependency policy.
 
@@ -251,7 +252,8 @@ Acceptance:
   well-conditioned and poorly conditioned systems, singular cases, and invalid
   inputs. Select reconstruction, residual/backward-error, and forward-error
   measures with justified expectations.
-- Update the LU ADR and numerical documentation with the resulting contract.
+- Document the resulting LU and solve contract in the numerical guide and
+  API reference. Update an ADR only if a shared architectural decision changes.
 
 ### T11: Reusable LU factorization
 

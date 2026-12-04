@@ -28,7 +28,6 @@ Allocation and error paths remain visible in the contract. New error variants
 can be added under the non-exhaustive contract; existing variant fields and
 behavior still follow compatibility rules. Container signatures, structural
 errors, and allocation guarantees are specified in the
-[container API contract](../container-api.md), with the detailed policies in
-[ADR 0011](0011-fallible-buffer-allocation.md) and
-[ADR 0012](0012-container-construction-and-access.md). Remaining numerical error
-contracts are tracked in [open decisions](../open-decisions.md).
+[container API contract](../container-api.md). The shared allocation policy
+is recorded in [ADR 0011](0011-fallible-buffer-allocation.md). Remaining
+numerical error contracts are tracked in [open decisions](../open-decisions.md).

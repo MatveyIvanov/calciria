@@ -3,8 +3,9 @@
 The container contract below applies to the planned base API, available
 without `linalg`. Implementation is tracked by [T02: Vector](https://github.com/MatveyIvanov/calciria/issues/3)
 and [T03: Matrix](https://github.com/MatveyIvanov/calciria/issues/4).
-The construction and access policy is recorded in
-[ADR 0012](adr/0012-container-construction-and-access.md).
+The contract applies the shared ownership and error policies in
+[ADR 0002](adr/0002-generic-containers.md) and
+[ADR 0003](adr/0003-operations-and-errors.md).
 Examples describe the planned API; implementation tasks turn the main
 scenarios into executable rustdoc and integration tests.
 

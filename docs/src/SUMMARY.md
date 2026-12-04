@@ -23,4 +23,3 @@
   - [0009: Toolchains and compatibility](adr/0009-toolchains-and-compatibility.md)
   - [0010: Documentation](adr/0010-documentation.md)
   - [0011: Fallible buffer allocation](adr/0011-fallible-buffer-allocation.md)
-  - [0012: Container construction and access](adr/0012-container-construction-and-access.md)

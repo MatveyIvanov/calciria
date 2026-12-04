@@ -17,7 +17,25 @@ unresolved parameters are maintained in the linked engineering guides and
 | [0009](0009-toolchains-and-compatibility.md) | Stable toolchains, explicit MSRV, and versioned contracts | Accepted |
 | [0010](0010-documentation.md) | English rustdoc API reference and mdBook manual | Accepted |
 | [0011](0011-fallible-buffer-allocation.md) | Fallible allocation of library-owned numerical buffers | Accepted |
-| [0012](0012-container-construction-and-access.md) | Strict owning construction, checked reference access, and stable public paths | Accepted |
+
+## Scope
+
+ADRs record durable architectural decisions and their rationale. Create a record
+when a change introduces or replaces a shared principle or architectural
+boundary that materially constrains the library or several capabilities.
+Examples include package boundaries, the dependency policy, ownership models,
+allocation guarantees, numerical guarantees, and execution modes.
+
+Routine features that follow the existing architecture are specified in
+rustdoc, the relevant API or numerical contract, and their tests. Method names,
+signatures, error variants, algorithm implementation details, and benchmark
+workloads do not require individual ADRs. A public API change alone does not
+require an ADR; compatibility, changelog, and migration requirements still
+apply.
+
+Engineering guides and API contracts provide the current rules and detailed
+behavior. ADRs explain the architectural choices behind those rules. Keep
+operational detail in the guides and link to it from the relevant record.
 
 ## Maintaining decisions
 

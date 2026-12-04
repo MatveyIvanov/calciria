@@ -3,8 +3,9 @@
 The architectural baseline fixes the boundaries and requirements below, while
 leaving detailed contracts to be completed before their implementation.
 Resolve an item by specifying the contract, adding the necessary examples and
-tests, and updating the relevant documentation. Use an ADR for substantial
-architectural or public-contract changes.
+tests, and updating the relevant API or numerical contract. Use an ADR for
+new or changed shared architectural principles under the
+[scope policy](adr/index.md#scope).
 
 Construction, access, dimension queries, structural errors, and buffer
 allocation are specified in the [container API contract](container-api.md).
