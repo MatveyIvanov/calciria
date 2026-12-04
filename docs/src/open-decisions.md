@@ -3,17 +3,20 @@
 The architectural baseline fixes the boundaries and requirements below, while
 leaving detailed contracts to be completed before their implementation.
 Resolve an item by specifying the contract, adding the necessary examples and
-tests, and updating the relevant documentation. Use an ADR for substantial
-architectural or public-contract changes.
+tests, and updating the relevant API or numerical contract. Use an ADR for
+new or changed shared architectural principles under the
+[scope policy](adr/index.md#scope).
+
+Construction, access, dimension queries, structural errors, and buffer
+allocation are specified in the [container API contract](container-api.md).
+The remaining decisions below belong to numerical operations and release
+tooling.
 
 ## Before the affected API is implemented
 
 | Area | Decision required | Existing constraint |
 | --- | --- | --- |
-| Construction and access | Public names and signatures, accepted input forms and their ordering, checked mutable access | Generic owning containers; fixed dimensions; logical indexing; `Result` for checked failures |
-| Shape validation | Checked dimension product, capacity limits, error data and validation order | Buffer length and shape must agree; zero dimensions preserve shape |
-| Allocation | Which allocation failures are recoverable and whether any operation provides fallible reservation guarantees | Operations return new owned outputs; `Result` alone makes no allocation guarantee |
-| Error API | Enum boundaries, variants, payloads, and failure precedence when several conditions are invalid | Domain-specific structured errors; public enums are non-exhaustive |
+| Error API | Numerical error types, payloads, and operation-specific validation precedence | [Structural error enums](container-api.md#structural-errors) and [allocation errors](container-api.md#allocation-errors); public enums are non-exhaustive |
 | Approximate comparison | Finite-value formula, tolerance domain and representation, invalid-tolerance behavior, shape mismatch behavior | Explicit absolute and relative tolerances; special NaN and infinity rules |
 | Basic numerical kernels | Accumulation/scaling strategy for dot products, multiplication, and Euclidean norm; accuracy expectations and difficult input classes | `f64` computation and a documented numerical contract |
 | LU and solve | Permutation convention, zero/near-zero pivot policy, diagnostics, singular-factor construction versus solve failure, empty systems, exact failure stages | Partial pivoting; finite-input checks; owned reusable factors; square solve |

@@ -43,6 +43,9 @@ and documentation tools are permitted as development tooling.
 
 ## Containers and representation
 
+The [container API contract](container-api.md) specifies public paths,
+construction, access, dimensions, exact equality, and typed errors.
+
 `Matrix<T = f64>` owns its elements and retains both dimensions. `Vector<T = f64>`
 owns its elements and retains its length. Constructors establish that the
 element count matches the shape. Private fields preserve this relationship.
@@ -79,9 +82,12 @@ buffers must make that behavior explicit in their API.
 Public errors are enums grouped by meaningful API domains, carry useful data,
 implement `Debug`, `Display`, and `std::error::Error`, and use
 `#[non_exhaustive]`. Exact signatures and error payloads are specified before
-the corresponding implementation. Shape overflow and allocation failure
-guarantees require the separate decisions listed in
-[open decisions](open-decisions.md).
+the corresponding implementation. Library-owned numerical output and temporary
+buffers use fallible reservation and return reported failures through typed
+errors under [ADR 0011](adr/0011-fallible-buffer-allocation.md). Structural
+validation and allocation errors are specified in the
+[container API contract](container-api.md). Remaining numerical error contracts
+are tracked in [open decisions](open-decisions.md).
 
 ## Factorization as a reusable value
 

@@ -15,8 +15,9 @@ Linux, macOS, and Windows targets with CI.
 
 Preserve source and documented behavioral compatibility within `0.1.x`.
 Breaking changes require the next minor series, starting at `0.2.0`, a
-changelog, and migration instructions. Substantial architectural or contract
-changes require an ADR.
+changelog, and migration instructions. Record shared architectural changes
+under the [ADR scope policy](index.md#scope). Routine API changes follow the
+compatibility and documentation requirements.
 
 ## Rationale and consequences
 

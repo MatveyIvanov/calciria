@@ -1,7 +1,9 @@
 # Summary
 
 - [Scope](overview.md)
+- [v0.1 implementation plan](roadmap-v0.1.md)
 - [Architecture](architecture.md)
+- [Container API contract](container-api.md)
 - [Rust style and API design](style-guide.md)
 - [Numerical contracts](numerics.md)
 - [Testing](testing.md)
@@ -20,3 +22,4 @@
   - [0008: Numerical verification](adr/0008-numerical-verification.md)
   - [0009: Toolchains and compatibility](adr/0009-toolchains-and-compatibility.md)
   - [0010: Documentation](adr/0010-documentation.md)
+  - [0011: Fallible buffer allocation](adr/0011-fallible-buffer-allocation.md)
