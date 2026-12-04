@@ -16,6 +16,8 @@ unresolved parameters are maintained in the linked engineering guides and
 | [0008](0008-numerical-verification.md) | Numerical TDD and benchmark evidence | Accepted |
 | [0009](0009-toolchains-and-compatibility.md) | Stable toolchains, explicit MSRV, and versioned contracts | Accepted |
 | [0010](0010-documentation.md) | English rustdoc API reference and mdBook manual | Accepted |
+| [0011](0011-fallible-buffer-allocation.md) | Fallible allocation of library-owned numerical buffers | Accepted |
+| [0012](0012-container-construction-and-access.md) | Strict owning construction, checked reference access, and stable public paths | Accepted |
 
 ## Maintaining decisions
 
