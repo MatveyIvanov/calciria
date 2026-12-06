@@ -37,7 +37,7 @@ workflow.
 
 ## Documentation
 
-- [v0.1 implementation plan](docs/src/roadmap-v0.1.md)
+- [v0.1 roadmap](docs/src/roadmap-v0.1.md)
 - [Architecture and module boundaries](docs/src/architecture.md)
 - [Container API contract](docs/src/container-api.md)
 - [Rust style and API design](docs/src/style-guide.md)

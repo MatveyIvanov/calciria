@@ -1,18 +1,15 @@
-# Container API contract
+# Container API contract (v0.1)
 
-The container contract below applies to the planned base API, available
-without `linalg`. Implementation is tracked by [T02: Vector](https://github.com/MatveyIvanov/calciria/issues/3)
-and [T03: Matrix](https://github.com/MatveyIvanov/calciria/issues/4).
-The contract applies the shared ownership and error policies in
-[ADR 0002](adr/0002-generic-containers.md) and
+This specification defines the v0.1 container API: construction, dimensions,
+element access, exact equality, and errors. The v0.1 base API includes these
+operations without `linalg`. The contract applies the shared ownership and error policies
+in [ADR 0002](adr/0002-generic-containers.md) and
 [ADR 0003](adr/0003-operations-and-errors.md).
-Examples describe the planned API; implementation tasks turn the main
-scenarios into executable rustdoc and integration tests.
 
 ## Public paths
 
-Expose `Matrix<T = f64>` and `Vector<T = f64>` at the crate root and the four
-error types through the public `error` module:
+The crate root exposes `Matrix<T = f64>` and `Vector<T = f64>`. The public
+`error` module exposes the four error types:
 
 ```rust,ignore
 use calciria::{Matrix, Vector};
@@ -24,8 +21,8 @@ use calciria::error::{
 };
 ```
 
-All of these types and the structural operations in this contract are available
-without `linalg`. Implementation modules remain private; the public paths do
+In v0.1, the base API includes these types and structural operations without
+`linalg`. Implementation modules remain private; the public paths do
 not expose the source-file organization. Numerical methods and algorithms
 follow the existing `linalg` feature boundary.
 
@@ -56,7 +53,7 @@ then from top to bottom. For a `2 x 3` matrix, the input sequence
 4 5 6
 ```
 
-The planned API is used as follows:
+For example:
 
 ```rust,ignore
 let vector = Vector::from_vec(vec![1.0, 2.0, 3.0]);
@@ -184,13 +181,13 @@ containers impose no numerical restrictions on their elements.
 
 ### Indexing
 
-Provide `Index<usize>` and `IndexMut<usize>` for vectors, and
-`Index<(usize, usize)>` and `IndexMut<(usize, usize)>` for matrices, with element
-output type `T`. They use the same zero-based logical coordinates as checked
+Vectors implement `Index<usize>` and `IndexMut<usize>`. Matrices implement
+`Index<(usize, usize)>` and `IndexMut<(usize, usize)>`. The element output type
+is `T`. They use the same zero-based logical coordinates as checked
 access. Out-of-bounds indexing panics; a failed bounds check performs no
 element mutation.
 
-The planned API supports both forms:
+Both checked access and indexing support element mutation:
 
 ```rust,ignore
 let mut matrix = Matrix::from_vec(2, 2, vec![1.0, 2.0, 3.0, 4.0])?;
@@ -211,7 +208,7 @@ names.get_mut(0)?.push_str(" updated");
 
 ## Exact equality
 
-Implement `PartialEq` for each container when `T: PartialEq`, comparing
+Each container implements `PartialEq` when `T: PartialEq`, comparing
 containers with the same element type. Vectors require equal lengths and
 pairwise equal elements. Matrices require equal row and column counts and
 pairwise equal elements at corresponding logical coordinates.
@@ -285,7 +282,7 @@ MatrixConstructionError::ElementCountMismatch {
 
 ## Allocation
 
-The initial `from_vec` constructors reuse the input vector's storage. They do
+The `from_vec` constructors reuse the input vector's storage. They do
 not allocate a new element buffer. The input vector's allocation belongs to
 the caller and happens before the constructor call.
 
@@ -296,8 +293,8 @@ are specified in [ADR 0011](adr/0011-fallible-buffer-allocation.md).
 
 ### Allocation errors
 
-Use a common non-generic `AllocationError` for failures to create library-owned
-numerical buffers. It implements `Debug`, `Display`, and `std::error::Error`
+`AllocationError` is a common non-generic error type for failures to create
+library-owned numerical buffers. It implements `Debug`, `Display`, and `std::error::Error`
 and follows the non-exhaustive enum policy.
 
 ```rust,ignore
@@ -363,31 +360,3 @@ Examples for an `f64` output buffer:
 | Zero elements | Valid zero-byte layout; no element-storage allocation needed |
 | Six elements | Valid 48-byte layout; reservation may succeed or return an error |
 | `(isize::MAX as usize) / 8 + 1` elements | `BufferTooLarge`, before any reservation attempt |
-
-Tests of the size limit use layout validation without attempting enormous
-allocations. Do not rely on an actual out-of-memory condition to make required
-checks pass or fail.
-
-## Implementation acceptance cases
-
-The container implementation tasks must verify the following cases under the
-[testing policy](testing.md). Numerical allocation behavior is verified with
-the operations that introduce allocating buffers.
-
-| Area | Required cases |
-| --- | --- |
-| Generic storage | Store, borrow, and replace a type without numeric, `Copy`, or `Clone` capabilities |
-| Construction | Correct rectangular input order; shorter and longer input; overflow before length mismatch; spare capacity does not affect validity |
-| Empty and boundary shapes | `0 x 0`, `0 x n`, `n x 0`, zero dimensions paired with `usize::MAX`, and zero-sized elements |
-| Dimensions | Queries return the original dimensions or length before and after element changes |
-| Checked access | First and last valid elements; each invalid axis; both axes invalid; `usize::MAX` indices; empty containers; no mutation on error |
-| Indexing | Same coordinate mapping as checked access; documented out-of-bounds panics for reads and assignments |
-| Borrowing | Valid read and mutation examples compile; prohibited conflicting borrows and references outliving their containers fail to compile |
-| Exact equality | Equal and unequal shapes, lengths, and elements; differently shaped empty matrices; signed zeros; NaN |
-| Errors | Correct variants and fields; all error types implement `std::error::Error`; downstream exhaustive matching requires a wildcard |
-| Allocation | Layout rejection before reservation; zero-byte cases; typed propagation and error source; no enormous allocations or reliance on real OOM in required tests |
-| Feature boundary | Structural APIs compile and behave consistently in base and `linalg` builds |
-
-See the [implementation plan](roadmap-v0.1.md) for task dependencies and the
-[decision register](open-decisions.md) for contracts needed by later numerical
-operations.

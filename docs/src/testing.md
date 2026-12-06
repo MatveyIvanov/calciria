@@ -15,6 +15,30 @@ verify that the corresponding allowed uses compile. Give reproducible defects
 a regression test that captures the relevant input and contract.
 [Cargo test](https://doc.rust-lang.org/cargo/commands/cargo-test.html)
 
+## Container contract tests
+
+Verify the [v0.1 container contract](container-api.md) with the following cases.
+The allocation cases apply to operations that create output or temporary
+buffers.
+
+| Area | Required cases |
+| --- | --- |
+| Generic storage | Store, borrow, and replace a type without numeric, `Copy`, or `Clone` capabilities |
+| Construction | Correct rectangular input order; shorter and longer input; overflow before length mismatch; spare capacity does not affect validity |
+| Empty and boundary shapes | `0 x 0`, `0 x n`, `n x 0`, zero dimensions paired with `usize::MAX`, and zero-sized elements |
+| Dimensions | Queries return the original dimensions or length before and after element changes |
+| Checked access | First and last valid elements; each invalid axis; both axes invalid; `usize::MAX` indices; empty containers; no mutation on error |
+| Indexing | Same coordinate mapping as checked access; documented out-of-bounds panics for reads and assignments |
+| Borrowing | Valid read and mutation examples compile; prohibited conflicting borrows and references outliving their containers fail to compile |
+| Exact equality | Equal and unequal shapes, lengths, and elements; differently shaped empty matrices; signed zeros; NaN |
+| Errors | Correct variants and fields; all error types implement `std::error::Error`; downstream exhaustive matching requires a wildcard |
+| Allocation | Layout rejection before reservation; zero-byte cases; typed propagation and error source; no enormous allocations or reliance on real OOM in required tests |
+| Feature boundary | Structural APIs compile and behave consistently in base and `linalg` builds |
+
+Tests of the size limit use layout validation without attempting enormous
+allocations. Do not rely on an actual out-of-memory condition to make required
+checks pass or fail.
+
 ## Numerical tests
 
 - Use an independent reference for every algorithm. Use analytical results

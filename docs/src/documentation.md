@@ -1,5 +1,19 @@
 # Documentation
 
+## Version scope and project tracking
+
+API documentation describes the behavior of the documented library version.
+Versioned specifications state their scope explicitly. Distinguish a specified
+contract from an implemented API; implementation status must remain accurate.
+
+Keep implementation stages, task identifiers, dependencies, and progress
+checklists in the issue tracker. API contracts and guides describe behavior
+without referring readers to unfinished tasks. Project issue and pull-request
+links belong in the changelog when they provide useful change history.
+
+A release roadmap lists planned features and fixes, with brief descriptions.
+It contains no task links, dependency graph, or implementation checklist.
+
 ## API reference
 
 Generate the API reference from source with rustdoc. Write `///` comments for items and `//!` comments for the crate and modules. Use CommonMark Markdown, intra-doc links for public items, and fenced Rust examples. Run `cargo doc --locked --no-deps --all-features` from the repository root to build the complete local reference. Add `--open` to preview it. [The rustdoc book](https://doc.rust-lang.org/rustdoc/how-to-write-documentation.html), [Cargo doc](https://doc.rust-lang.org/cargo/commands/cargo-doc.html)

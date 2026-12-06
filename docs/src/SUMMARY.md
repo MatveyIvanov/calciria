@@ -1,7 +1,7 @@
 # Summary
 
 - [Scope](overview.md)
-- [v0.1 implementation plan](roadmap-v0.1.md)
+- [v0.1 roadmap](roadmap-v0.1.md)
 - [Architecture](architecture.md)
 - [Container API contract](container-api.md)
 - [Rust style and API design](style-guide.md)
