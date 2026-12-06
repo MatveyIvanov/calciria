@@ -26,5 +26,8 @@ data, implement `Debug`, `Display`, and `std::error::Error`, and are
 Callers can handle shape and numerical failures without parsing strings.
 Allocation and error paths remain visible in the contract. New error variants
 can be added under the non-exhaustive contract; existing variant fields and
-behavior still follow compatibility rules. Exact signatures, error payloads,
-and allocation failure guarantees remain [open decisions](../open-decisions.md).
+behavior still follow compatibility rules. Container signatures, structural
+errors, and allocation guarantees are specified in the
+[container API contract](../container-api.md). The shared allocation policy
+is recorded in [ADR 0011](0011-fallible-buffer-allocation.md). Remaining
+numerical error contracts are tracked in [open decisions](../open-decisions.md).

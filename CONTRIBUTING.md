@@ -12,9 +12,10 @@ Numerical work also follows the [numerical contracts](docs/src/numerics.md) and
 Define the public interface and its contract, write tests that fail for the
 intended reason, implement the behavior, and refactor with passing checks.
 Resolve the relevant [open decisions](docs/src/open-decisions.md) before
-committing to an API. Add benchmarks with numerical algorithms. Substantial
-architectural or public-contract changes require an
-[ADR](docs/src/adr/index.md).
+committing to an API. Add benchmarks with numerical algorithms. Record new
+or changed shared architectural principles under the
+[ADR scope policy](docs/src/adr/index.md#scope). Describe routine feature and
+API details in rustdoc and the relevant contract.
 
 Keep documentation and the [changelog](CHANGELOG.md) aligned with the resulting
 behavior. All project text is in English. Development tools and dependencies

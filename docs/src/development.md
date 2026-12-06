@@ -12,8 +12,9 @@
 4. Refactor with passing checks, update executable examples and documentation,
    and add or update the algorithm's benchmarks.
 5. Review the change against the numerical contract, compatibility rules, and
-   performance evidence. Record substantial architectural or public-contract
-   changes in an ADR.
+   performance evidence. Document routine feature and API details in rustdoc
+   and the relevant contract. Use an ADR when introducing or changing a shared
+   architectural principle, following the [scope policy](adr/index.md#scope).
 
 Follow the [testing](testing.md), [style](style-guide.md), and
 [benchmarking](benchmarking.md) requirements. A newly written test must fail
