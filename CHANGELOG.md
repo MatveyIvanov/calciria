@@ -4,6 +4,11 @@
 
 ### Added
 
+- Generic owning `Vector<T = f64>` with construction from `Vec<T>`, length
+  queries, checked access, indexing, element mutation, and exact equality.
+- Structured `VectorAccessError` diagnostics and unit, public integration,
+  executable documentation, and compile-fail tests for the vector API.
+
 - Initial Rust library scaffold with an opt-in `linalg` feature and safe-Rust
   enforcement.
 - Architecture, numerical contracts, engineering guides, and ADRs.

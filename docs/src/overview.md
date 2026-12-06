@@ -8,9 +8,10 @@ release is planned around dense linear algebra and square linear systems
 
 ## Implementation status
 
-The repository currently contains a library scaffold with an empty default
-feature set and a reserved `linalg` feature. Container types and numerical
-algorithms are planned work.
+The base API provides `Vector<T = f64>` with owned storage, construction from
+a `Vec<T>`, length queries, checked access, indexing, explicit element changes,
+and exact equality when `T: PartialEq`. These capabilities require no feature
+flags. Matrix types and numerical algorithms remain under development.
 
 ## Planned v0.1 capabilities
 

@@ -9,6 +9,7 @@ new or changed shared architectural principles under the
 
 Construction, access, dimension queries, structural errors, and buffer
 allocation are specified in the [container API contract](container-api.md).
+Compile-fail checks use rustdoc examples under the [testing policy](testing.md).
 The remaining decisions below belong to numerical operations and release
 tooling.
 
@@ -31,7 +32,7 @@ ill-conditioned input.
 
 | Area | Decision required |
 | --- | --- |
-| Test tooling | Compile-fail and generated-test tooling, versions, and placement of fixtures |
+| Test tooling | Generated-test tooling, versions, and placement of numerical fixtures |
 | CI coverage | Jobs for future tool-specific tests and benchmark execution |
 | Benchmarks | Harness, baseline implementations and versions, representative sizes, runner and result retention |
 | Documentation | Published API/manual cross-links |

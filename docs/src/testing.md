@@ -15,6 +15,22 @@ verify that the corresponding allowed uses compile. Give reproducible defects
 a regression test that captures the relevant input and contract.
 [Cargo test](https://doc.rust-lang.org/cargo/commands/cargo-test.html)
 
+## Test layout and compile-fail checks
+
+Keep unit tests beside their implementation in `src/`. Public workflow tests
+live in `tests/` and use only exported APIs. Runnable examples and prohibited
+uses live in rustdoc on the relevant public item, so `cargo test` runs them
+with each supported compiler and feature configuration.
+
+Use rustdoc `compile_fail` examples for borrowing, lifetime, and public API
+restrictions. Each example isolates one restriction and has a compiling
+counterpart. Record the expected compiler error code in the fence. Stable
+rustdoc checks that compilation fails, but does not enforce that code; when
+adding or changing an example, inspect the compiler diagnostic on the MSRV
+and development compiler to verify the intended reason. A missing import,
+syntax error, or unrelated type error is not a valid test of the restriction.
+[Compile-fail examples](https://doc.rust-lang.org/rustdoc/write-documentation/documentation-tests.html#compile_fail)
+
 ## Container contract tests
 
 Verify the [v0.1 container contract](container-api.md) with the following cases.

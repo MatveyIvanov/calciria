@@ -77,9 +77,8 @@ when changing compiler support. Keep the mdBook version in the manifest's
 tooling metadata, CI, and documentation in sync.
 
 Tests, reference fixtures, and benchmark workloads are added with the behavior
-they verify. The initial scaffold has no numerical tests or performance
-baselines. Once algorithms exist, their checks must follow the numerical and
-benchmarking policies; timing thresholds wait for stable measurements.
+they verify. Numerical algorithms follow the numerical and benchmarking
+policies; timing thresholds wait for stable measurements.
 
 Commit `Cargo.lock` to reproduce development checks. Consumers resolve the
 library's dependencies through their own project's lockfile.
