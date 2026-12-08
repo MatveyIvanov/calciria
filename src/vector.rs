@@ -1,0 +1,355 @@
+use std::ops::{Index, IndexMut};
+
+use crate::error::VectorAccessError;
+
+/// An owning, fixed-length vector with zero-based indices.
+///
+/// Elements retain their input order. They can be borrowed or replaced for
+/// any element type. When `T: PartialEq`, vectors compare equal if they
+/// have the same length and their corresponding elements compare equal.
+/// For `f64`, signed zeros compare equal and NaN compares unequal to itself.
+///
+/// # Examples
+///
+/// ```
+/// use calciria::Vector;
+///
+/// let mut values = Vector::from_vec(vec![10, 20, 30]);
+/// assert_eq!(values.len(), 3);
+/// assert!(!values.is_empty());
+/// assert_eq!(values[0], 10);
+/// values[2] = 40;
+/// assert_eq!(*values.get(2)?, 40);
+/// # Ok::<(), calciria::error::VectorAccessError>(())
+/// ```
+///
+/// # Panics
+///
+/// Indexing or assigning through an index panics if it is greater than or
+/// equal to the vector length. Use [`get`](Self::get) or
+/// [`get_mut`](Self::get_mut) for checked access.
+#[derive(Debug, PartialEq)]
+pub struct Vector<T = f64> {
+    elements: Vec<T>,
+}
+
+impl<T> Vector<T> {
+    /// Takes ownership of the elements in `data` in their original order.
+    ///
+    /// The length is `data.len()`, including zero. The constructor reuses the
+    /// existing storage without allocating a new buffer or cloning elements.
+    pub fn from_vec(data: Vec<T>) -> Self {
+        Self { elements: data }
+    }
+
+    /// Returns the number of elements.
+    pub fn len(&self) -> usize {
+        self.elements.len()
+    }
+
+    /// Returns whether the vector has zero elements.
+    pub fn is_empty(&self) -> bool {
+        self.elements.is_empty()
+    }
+
+    /// Borrows the element at the given zero-based index.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VectorAccessError::OutOfBounds`] if `index` is greater than or
+    /// equal to the vector length.
+    ///
+    /// # Examples
+    ///
+    /// Use the reference while the vector is still in scope.
+    ///
+    /// ```
+    /// use calciria::Vector;
+    ///
+    /// fn main() {
+    ///     let values = Vector::from_vec(vec![10]);
+    ///     let element = values.get(0).unwrap();
+    ///     assert_eq!(*element, 10);
+    /// }
+    /// ```
+    ///
+    /// The element reference cannot outlive the vector.
+    ///
+    /// ```compile_fail,E0597
+    /// use calciria::Vector;
+    ///
+    /// fn main() {
+    ///     let element = {
+    ///         let values = Vector::from_vec(vec![10]);
+    ///         values.get(0).unwrap()
+    ///     };
+    ///     assert_eq!(*element, 10);
+    /// }
+    /// ```
+    pub fn get(&self, index: usize) -> Result<&T, VectorAccessError> {
+        self.elements
+            .get(index)
+            .ok_or(VectorAccessError::OutOfBounds {
+                index,
+                len: self.len(),
+            })
+    }
+
+    /// Mutably borrows the element at the given zero-based index.
+    ///
+    /// The borrow permits changing or replacing that element while preserving
+    /// the length of the vector.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VectorAccessError::OutOfBounds`] if `index` is greater than or
+    /// equal to the vector length. An invalid index leaves all elements intact.
+    ///
+    /// # Examples
+    ///
+    /// A shared borrow can be followed by a mutable borrow after its last use.
+    ///
+    /// ```
+    /// use calciria::Vector;
+    ///
+    /// fn main() {
+    ///     let mut values = Vector::from_vec(vec![10]);
+    ///     let element = values.get(0).unwrap();
+    ///     assert_eq!(*element, 10);
+    ///     *values.get_mut(0).unwrap() = 20;
+    /// }
+    /// ```
+    ///
+    /// Using a shared reference after taking a mutable borrow is a conflict.
+    ///
+    /// ```compile_fail,E0502
+    /// use calciria::Vector;
+    ///
+    /// fn main() {
+    ///     let mut values = Vector::from_vec(vec![10]);
+    ///     let element = values.get(0).unwrap();
+    ///     *values.get_mut(0).unwrap() = 20;
+    ///     assert_eq!(*element, 10);
+    /// }
+    /// ```
+    ///
+    /// Take mutable borrows one at a time, even for different indices.
+    ///
+    /// ```
+    /// use calciria::Vector;
+    ///
+    /// fn main() {
+    ///     let mut values = Vector::from_vec(vec![10, 20]);
+    ///     let first = values.get_mut(0).unwrap();
+    ///     *first = 30;
+    ///     let second = values.get_mut(1).unwrap();
+    ///     *second = 40;
+    /// }
+    /// ```
+    ///
+    /// Overlapping mutable borrows of the vector are rejected.
+    ///
+    /// ```compile_fail,E0499
+    /// use calciria::Vector;
+    ///
+    /// fn main() {
+    ///     let mut values = Vector::from_vec(vec![10, 20]);
+    ///     let first = values.get_mut(0).unwrap();
+    ///     let second = values.get_mut(1).unwrap();
+    ///     *first = 30;
+    ///     *second = 40;
+    /// }
+    /// ```
+    pub fn get_mut(&mut self, index: usize) -> Result<&mut T, VectorAccessError> {
+        let len = self.len();
+        self.elements
+            .get_mut(index)
+            .ok_or(VectorAccessError::OutOfBounds { index, len })
+    }
+}
+
+impl<T> Index<usize> for Vector<T> {
+    type Output = T;
+
+    /// Borrows the element at the given zero-based index.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is greater than or equal to the vector length.
+    fn index(&self, index: usize) -> &Self::Output {
+        &self.elements[index]
+    }
+}
+
+impl<T> IndexMut<usize> for Vector<T> {
+    /// Mutably borrows the element at the given zero-based index.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is greater than or equal to the vector length. A
+    /// failed bounds check preserves all elements.
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        &mut self.elements[index]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::ptr;
+
+    use super::{Vector, VectorAccessError};
+
+    #[test]
+    fn construction_reuses_storage_and_preserves_input_order() {
+        let mut data = Vec::with_capacity(8);
+        data.extend([12, 24, 36]);
+        let original_start = data.as_ptr();
+
+        let vector = Vector::from_vec(data);
+        assert!(ptr::eq(original_start, &vector.elements[0]));
+        assert_eq!(vector.elements, [12, 24, 36]);
+    }
+
+    #[test]
+    fn dimension_queries_cover_empty_and_nonempty_vectors() {
+        let empty = Vector::<f64> {
+            elements: Vec::new(),
+        };
+        assert_eq!(empty.len(), 0);
+        assert!(empty.is_empty());
+
+        let populated = Vector {
+            elements: vec![10, 20],
+        };
+        assert_eq!(populated.len(), 2);
+        assert!(!populated.is_empty());
+    }
+
+    #[test]
+    fn zero_sized_elements_keep_their_logical_length() {
+        let mut vector = Vector::from_vec(vec![(); 3]);
+        assert_eq!(vector.len(), 3);
+        assert!(vector.get(2).is_ok());
+        assert!(vector.get_mut(2).is_ok());
+        assert!(matches!(
+            vector.get(3),
+            Err(VectorAccessError::OutOfBounds { index: 3, len: 3 })
+        ));
+    }
+
+    #[test]
+    fn checked_access_borrows_and_replaces_nonclone_elements() {
+        struct Entry(&'static str);
+
+        let mut vector = Vector {
+            elements: vec![Entry("first"), Entry("last")],
+        };
+        assert_eq!(vector.get(0).unwrap().0, "first");
+        assert_eq!(vector.get(1).unwrap().0, "last");
+
+        *vector.get_mut(1).unwrap() = Entry("updated");
+        assert_eq!(vector.get(0).unwrap().0, "first");
+        assert_eq!(vector.get(1).unwrap().0, "updated");
+        assert_eq!(vector.len(), 2);
+    }
+
+    #[test]
+    fn checked_access_reports_out_of_bounds_without_mutating_elements() {
+        let mut vector = Vector {
+            elements: vec![10, 20],
+        };
+        for index in [2, usize::MAX] {
+            assert!(matches!(
+                vector.get(index),
+                Err(VectorAccessError::OutOfBounds { index: supplied, len: 2 })
+                    if supplied == index
+            ));
+            assert!(matches!(
+                vector.get_mut(index),
+                Err(VectorAccessError::OutOfBounds { index: supplied, len: 2 })
+                    if supplied == index
+            ));
+        }
+        assert_eq!(vector.elements, [10, 20]);
+    }
+
+    #[test]
+    fn checked_access_to_empty_vector_reports_zero_length() {
+        let mut vector = Vector::<f64> {
+            elements: Vec::new(),
+        };
+        assert!(matches!(
+            vector.get(0),
+            Err(VectorAccessError::OutOfBounds { index: 0, len: 0 })
+        ));
+        assert!(matches!(
+            vector.get_mut(0),
+            Err(VectorAccessError::OutOfBounds { index: 0, len: 0 })
+        ));
+    }
+
+    #[test]
+    fn indexing_preserves_input_order_and_panics_out_of_bounds() {
+        let vector = Vector {
+            elements: vec![10, 20],
+        };
+        assert_eq!(vector[0], 10);
+        assert_eq!(vector[1], 20);
+        assert!(catch_unwind(|| vector[2]).is_err());
+    }
+
+    #[test]
+    fn indexed_assignment_changes_one_element_and_panics_before_invalid_mutation() {
+        let mut vector = Vector {
+            elements: vec![10, 20],
+        };
+        vector[1] = 30;
+        assert_eq!(vector.elements, [10, 30]);
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| {
+                vector[usize::MAX] = 40;
+            }))
+            .is_err()
+        );
+        assert_eq!(vector.elements, [10, 30]);
+    }
+
+    #[test]
+    fn equality_uses_lengths_and_ordered_elements() {
+        #[derive(Debug, PartialEq)]
+        struct Entry(&'static str);
+
+        let vector = Vector {
+            elements: vec![Entry("a"), Entry("b")],
+        };
+        let equal = Vector {
+            elements: vec![Entry("a"), Entry("b")],
+        };
+        let reordered = Vector {
+            elements: vec![Entry("b"), Entry("a")],
+        };
+        let shorter = Vector {
+            elements: vec![Entry("a")],
+        };
+        assert_eq!(vector, equal);
+        assert_ne!(vector, reordered);
+        assert_ne!(vector, shorter);
+    }
+
+    #[test]
+    fn floating_point_equality_follows_f64() {
+        let positive_zero = Vector {
+            elements: vec![0.0_f64],
+        };
+        let negative_zero = Vector {
+            elements: vec![-0.0_f64],
+        };
+        let nan = Vector {
+            elements: vec![f64::NAN],
+        };
+
+        assert_eq!(positive_zero, negative_zero);
+        assert_ne!(nan, nan);
+    }
+}

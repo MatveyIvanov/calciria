@@ -2,9 +2,9 @@
 
 A modular numerical computing library for Rust.
 
-**Status:** initial library scaffold. Container and numerical APIs are under
-development; the [v0.1 scope](docs/src/overview.md) describes the implementation
-milestone.
+**Status:** the generic owning `Vector<T>` supports construction, access,
+element changes, and exact equality. Matrix and numerical APIs are under
+development; see the [v0.1 scope](docs/src/overview.md).
 
 Calciria is designed around generic owning containers, explicit ownership and
 errors, and documented numerical contracts. The first milestone is dense
@@ -14,9 +14,25 @@ runtime dependencies.
 
 ## Features
 
-No features are enabled by default. `linalg` enables the linear-algebra module.
+No features are enabled by default. `Vector` and its access errors are available
+in every build. `linalg` enables the linear-algebra module.
 The [architecture](docs/src/architecture.md) specifies how generic containers
 and numerical functionality fit together.
+
+## Example
+
+```rust
+use calciria::Vector;
+use calciria::error::VectorAccessError;
+
+fn main() -> Result<(), VectorAccessError> {
+    let mut values = Vector::from_vec(vec![1.0, 2.0, 3.0]);
+    *values.get_mut(1)? = 20.0;
+    assert_eq!(values[1], 20.0);
+    assert_eq!(values.len(), 3);
+    Ok(())
+}
+```
 
 ## Development
 
@@ -30,7 +46,6 @@ cargo fmt --all -- --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
 ```
 
-The scaffold currently has no numerical implementation or numerical tests.
 Each new behavior follows the [TDD and testing rules](docs/src/testing.md).
 See [CONTRIBUTING.md](CONTRIBUTING.md) for all checks and the implementation
 workflow.
