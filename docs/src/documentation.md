@@ -29,7 +29,7 @@ Omit sections that add no information. Link to the public types and methods refe
 
 ## Feature availability and examples
 
-Document required feature flags in the crate-level feature list and at gated modules or public entry points. The default feature set is empty. The planned v0.1 configuration makes owning matrix and vector construction, access, and structural validation available in every build. Numerical linear algebra, including LU, will require `linalg`. Every example that uses gated behavior must identify the required feature.
+Document required feature flags in the crate-level feature list and at gated modules or public entry points. The default feature set is empty. Owning matrix and vector construction, access, and structural validation are available in every build. Numerical linear algebra, including LU, will require `linalg`. Every example that uses gated behavior must identify the required feature.
 
 Use executable doctests for the main public scenarios and run them in CI with the matching features. Test prohibited usages with focused `compile_fail` examples, such as a call to a method that the type deliberately does not expose. Include a compiling counterpart, and verify that the failing snippet is otherwise valid and fails for the intended reason. Cover numerical behavior and error paths with regular tests. [Documentation tests](https://doc.rust-lang.org/rustdoc/write-documentation/documentation-tests.html), [Testing guide](testing.md)
 

@@ -24,4 +24,21 @@ Make ownership and mutation visible through signatures and names. The v0.1 check
 
 Apply `#![forbid(unsafe_code)]` to the library. Revisit this rule through an ADR only with a measured benefit, a defensible safety argument, and targeted checks.
 
-Write identifiers, comments, and documentation in English. Use internal comments for non-obvious reasons such as why an iteration order matters or why an invariant holds. Document the caller-facing contract at the public item. [Documentation guide](documentation.md)
+## Comments and API documentation
+
+Write identifiers, comments, and documentation in English. Make routine behavior
+clear through meaningful names and straightforward code structure.
+
+Use ordinary `//` and `/* ... */` comments only for reasoning that is not
+apparent from the code: non-obvious invariants, algorithmic choices, numerical
+limitations, or constraints that explain an otherwise surprising implementation.
+Explain why the code works or why the approach is necessary. Do not narrate
+statements, explain routine Rust syntax, or repeat the names of fields and
+methods. Simple private fields and straightforward operations need no comments.
+
+Use `///` and `//!` for rustdoc API documentation. These comments describe the
+caller-facing contract and appear in the generated reference. Public error
+variants and fields may need concise documentation of their meaning, such as
+zero-based indices or supplied versus required dimensions. Keep documentation
+focused on information useful to callers, including executable examples and
+prohibited uses under the [documentation guide](documentation.md).
