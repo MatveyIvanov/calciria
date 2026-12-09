@@ -9,7 +9,9 @@ new or changed shared architectural principles under the
 
 Construction, access, dimension queries, structural errors, and buffer
 allocation are specified in the [container API contract](container-api.md).
-Compile-fail checks use rustdoc examples under the [testing policy](testing.md).
+Compile-fail checks, reference fixtures, and numerical assertion helpers follow
+the [testing policy](testing.md). The [benchmarking guide](benchmarking.md)
+specifies the harness, reference library, workloads, CI checks, and retention.
 The remaining decisions below belong to numerical operations and release
 tooling.
 
@@ -21,7 +23,7 @@ tooling.
 | Approximate comparison | Finite-value formula, tolerance domain and representation, invalid-tolerance behavior, shape mismatch behavior | Explicit absolute and relative tolerances; special NaN and infinity rules |
 | Basic numerical kernels | Accumulation/scaling strategy for dot products, multiplication, and Euclidean norm; accuracy expectations and difficult input classes | `f64` computation and a documented numerical contract |
 | LU and solve | Permutation convention, zero/near-zero pivot policy, diagnostics, singular-factor construction versus solve failure, empty systems, exact failure stages | Partial pivoting; finite-input checks; owned reusable factors; square solve |
-| Reference data | Independent references, analytical fixtures, justified tolerances and reproducible generation | Numerical TDD; independent reference comparisons for decomposition and solve |
+| Algorithm references | Operation-specific references, justified error measures and tolerances | Reproducible fixtures and numerical assertion helpers under the [testing policy](testing.md) |
 
 An empty container is valid independently of the decision on solving an empty
 system. Allowing non-finite elements in a container does not require the solver
@@ -32,9 +34,6 @@ ill-conditioned input.
 
 | Area | Decision required |
 | --- | --- |
-| Test tooling | Generated-test tooling, versions, and placement of numerical fixtures |
-| CI coverage | Jobs for future tool-specific tests and benchmark execution |
-| Benchmarks | Harness, baseline implementations and versions, representative sizes, runner and result retention |
 | Documentation | Published API/manual cross-links |
 
 ## Before publication

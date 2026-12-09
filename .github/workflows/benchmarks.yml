@@ -1,0 +1,53 @@
+name: Benchmarks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_TARGET_DIR: target
+
+jobs:
+  measure:
+    name: Measure container workloads
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install development toolchain
+        run: rustup toolchain install --no-self-update
+      - name: Verify benchmark workloads
+        run: cargo bench --locked --no-default-features --bench containers -- --test
+      - name: Record environment
+        run: |
+          mkdir -p target/benchmark-results
+          git rev-parse HEAD > target/benchmark-results/commit.txt
+          rustc -Vv > target/benchmark-results/rustc.txt
+          cargo -V > target/benchmark-results/cargo.txt
+          uname -a > target/benchmark-results/system.txt
+          lscpu > target/benchmark-results/cpu.txt
+          cp Cargo.lock target/benchmark-results/Cargo.lock
+          cp .github/workflows/benchmarks.yml target/benchmark-results/workflow.yml
+          python3 -c 'import json, os; print(json.dumps({key: os.environ.get(key, "") for key in ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_PROFILE_BENCH_OPT_LEVEL", "CARGO_PROFILE_BENCH_LTO", "CARGO_PROFILE_BENCH_CODEGEN_UNITS"]}, indent=2))' > target/benchmark-results/build-environment.json
+      - name: Measure three repetitions
+        shell: bash
+        run: |
+          for repetition in 1 2 3
+          do
+            cargo bench --locked --no-default-features --bench containers -- --noplot --verbose --save-baseline "run-${repetition}" 2>&1 | tee "target/benchmark-results/run-${repetition}.log"
+          done
+      - name: Retain samples and environment
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: benchmarks-${{ github.sha }}
+          path: |
+            target/criterion
+            target/benchmark-results
+          retention-days: 30
+          if-no-files-found: error

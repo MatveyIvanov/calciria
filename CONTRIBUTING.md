@@ -45,6 +45,21 @@ cargo +stable test --locked --no-default-features
 cargo +stable test --locked --features linalg
 ```
 
+Verify the checked-in reference data with Python 3.7 or newer and smoke-test
+the benchmark workloads with the pinned compiler and MSRV:
+
+```sh
+python3 scripts/generate-reference-fixtures.py --check
+cargo bench --locked --no-default-features --bench containers -- --test
+cargo bench --locked --features linalg --bench containers -- --test
+cargo +1.85.0 bench --locked --no-default-features --bench containers -- --test
+cargo +1.85.0 bench --locked --features linalg --bench containers -- --test
+```
+
+See the [benchmarking guide](docs/src/benchmarking.md) for measured runs,
+comparison scope, and result retention. Smoke tests compile optimized targets
+and validate their outputs without collecting timing samples.
+
 Build and validate documentation with Python 3 and mdBook 0.5.4:
 
 ```sh

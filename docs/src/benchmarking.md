@@ -40,6 +40,94 @@ comparison, record and align:
 Report differences in semantics or work when equivalence cannot be achieved.
 Benchmarks are evidence about the stated workload and environment. Performance
 changes must preserve the [numerical contract](numerics.md) and pass the
-[correctness tests](testing.md). The benchmark harness, reference libraries,
-and performance threshold policies are tracked in
-[open decisions](open-decisions.md).
+[correctness tests](testing.md).
+
+## Tooling and compiler support
+
+Criterion 0.7.0 supplies the harness and statistical estimates. nalgebra 0.33.3
+is the external comparison implementation. Both are pinned development
+dependencies in `Cargo.toml`; `Cargo.lock` pins the transitive dependencies.
+The library has no runtime dependencies. Criterion uses only its
+`cargo_bench_support` feature; nalgebra uses `std`. Criterion's optional Rayon
+and plotting features and nalgebra's optional macros are disabled.
+
+Criterion 0.7.0 declares Rust 1.80 support; nalgebra 0.33.3 does not declare an
+MSRV. The locked test and benchmark builds on Rust 1.85 establish compatibility
+for this repository. Run those checks when updating either dependency.
+[Criterion manifest](https://raw.githubusercontent.com/criterion-rs/criterion.rs/0.7.0/Cargo.toml),
+[nalgebra manifest](https://raw.githubusercontent.com/dimforge/nalgebra/v0.33.3/Cargo.toml)
+
+## Workloads
+
+`benches/containers.rs` compares indexed scans of `Vector<f64>` and
+`nalgebra::DVector<f64>` at lengths 16, 1,024, and 65,536. Element `i` is
+`(i % 16) as f64`. Both inputs are contiguous and prepared before timing. The
+measured loop reads each element through public indexing and accumulates a
+scalar checksum; it performs no allocation. Both checksums are verified before
+measurement against `length / 16 * 120`, an exactly representable integer for
+these sizes. Inputs pass through `std::hint::black_box` in the timed closure.
+
+Use the following initial sizes for numerical benchmark cases as those
+operations become available:
+
+| Operation | Baseline sizes | Timed work |
+| --- | --- | --- |
+| Zero vector | 16, 1,024, 65,536 elements | Public initialization, including allocation |
+| Zero matrix | `32 x 32`, `256 x 256`, `32 x 256`, `256 x 32` | Public initialization, including allocation |
+| Identity | Dimensions 32 and 256 | Public initialization, including allocation |
+| Owned transpose | `32 x 32`, `256 x 256`, `32 x 256`, `256 x 32` | Public transpose, including result allocation |
+
+For matrix comparisons, record Calciria's row-major and nalgebra's column-major
+storage. Create matching logical inputs in native storage outside timing.
+Correctness checks must inspect logical coordinates, not compare flattened
+buffers with different layouts.
+
+For allocating operations, use `iter_batched` with immutable inputs prepared
+outside timing and return the owned output from the timed closure. Criterion
+0.7 drops returned outputs after the measured interval. Keep the same timing
+scope and batch policy for both implementations; cap batch size for large
+outputs. Record input-copying or layout conversion when a case requires it.
+[Criterion timing loops](https://docs.rs/criterion/0.7.0/criterion/struct.Bencher.html)
+
+## Running and retaining measurements
+
+Build and run the correctness checks for the benchmark workloads without
+collecting timing samples:
+
+```sh
+cargo bench --locked --no-default-features --bench containers -- --test
+cargo bench --locked --features linalg --bench containers -- --test
+```
+
+These smoke tests run in the existing compiler/platform CI matrix, including
+the MSRV. Regular CI does not collect timing measurements or gate on elapsed
+time.
+
+On an otherwise idle machine, collect a baseline and compare another revision
+using the same toolchain, hardware, flags, and workload:
+
+```sh
+cargo bench --locked --no-default-features --bench containers -- --noplot --verbose --save-baseline before
+cargo bench --locked --no-default-features --bench containers -- --noplot --verbose --baseline before
+```
+
+Use the optimized Cargo `bench` profile. The default configuration uses no
+custom target-CPU flags and executes the workload sequentially. Run at least
+three independent repetitions. Use distinct `--save-baseline` names for retained
+runs. Repeated `--baseline` comparisons overwrite the `new` sample directory;
+copy each result before the next comparison. Retain the command, source commit, lockfile,
+`rustc -Vv`, Cargo version, CPU model, OS, enabled features, profile overrides,
+and compiler flags. Report the estimates and their confidence intervals,
+standard deviation, and variation between repetitions. A detected difference
+is a result to investigate, not an automatic acceptance threshold.
+
+Criterion writes raw samples and estimates under `target/criterion`, or the
+`criterion` subdirectory of a custom Cargo target directory. `CRITERION_HOME`
+overrides this location. Preserve that directory, including named
+baselines, alongside the environment details. The manually dispatched
+`Benchmarks` workflow runs three repetitions on `ubuntu-24.04` with the pinned
+toolchain and no optional library features. It uploads samples, console output,
+lockfile, workflow configuration, compiler and CPU information as an artifact
+retained for 30 days. Hosted-runner measurements are exploratory because the
+hardware and load can differ between runs. Preserve release baselines with
+release artifacts before the temporary artifact expires.
