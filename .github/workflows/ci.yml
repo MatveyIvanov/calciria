@@ -48,6 +48,10 @@ jobs:
         run: cargo +${{ matrix.rust }} test --locked --no-default-features --target ${{ matrix.platform.target }}
       - name: Test linear algebra feature
         run: cargo +${{ matrix.rust }} test --locked --features linalg --target ${{ matrix.platform.target }}
+      - name: Smoke-test benchmarks (minimal)
+        run: cargo +${{ matrix.rust }} bench --locked --no-default-features --bench containers --target ${{ matrix.platform.target }} -- --test
+      - name: Smoke-test benchmarks (linear algebra)
+        run: cargo +${{ matrix.rust }} bench --locked --features linalg --bench containers --target ${{ matrix.platform.target }} -- --test
 
   quality:
     name: Formatting and Clippy
@@ -58,6 +62,8 @@ jobs:
           persist-credentials: false
       - name: Install development toolchain
         run: rustup toolchain install --no-self-update
+      - name: Verify reference fixtures
+        run: python3 scripts/generate-reference-fixtures.py --check
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Clippy (minimal)
