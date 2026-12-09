@@ -4,6 +4,11 @@
 
 ### Added
 
+- Generic owning `Matrix<T = f64>` with row-wise input, validated dimensions,
+  checked access, tuple indexing, element mutation, and exact shape-aware equality.
+- Structured `MatrixConstructionError` and `MatrixAccessError` diagnostics,
+  with tests for rectangular, empty, and boundary shapes and borrowing rules.
+
 - Generic owning `Vector<T = f64>` with construction from `Vec<T>`, length
   queries, checked access, indexing, element mutation, and exact equality.
 - Structured `VectorAccessError` diagnostics and unit, public integration,

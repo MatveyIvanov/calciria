@@ -2,8 +2,8 @@
 
 A modular numerical computing library for Rust.
 
-**Status:** the generic owning `Vector<T>` supports construction, access,
-element changes, and exact equality. Matrix and numerical APIs are under
+**Status:** the generic owning `Matrix<T>` and `Vector<T>` support construction,
+access, element changes, and exact equality. Numerical APIs are under
 development; see the [v0.1 scope](docs/src/overview.md).
 
 Calciria is designed around generic owning containers, explicit ownership and
@@ -14,22 +14,27 @@ runtime dependencies.
 
 ## Features
 
-No features are enabled by default. `Vector` and its access errors are available
-in every build. `linalg` enables the linear-algebra module.
+No features are enabled by default. `Matrix`, `Vector`, and their structural
+errors are available in every build. `linalg` enables the linear-algebra module.
 The [architecture](docs/src/architecture.md) specifies how generic containers
 and numerical functionality fit together.
 
 ## Example
 
 ```rust
-use calciria::Vector;
-use calciria::error::VectorAccessError;
+use calciria::{Matrix, Vector};
 
-fn main() -> Result<(), VectorAccessError> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut values = Vector::from_vec(vec![1.0, 2.0, 3.0]);
     *values.get_mut(1)? = 20.0;
     assert_eq!(values[1], 20.0);
     assert_eq!(values.len(), 3);
+
+    let mut matrix = Matrix::from_vec(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?;
+    assert_eq!(matrix[(1, 0)], 4.0);
+    *matrix.get_mut(1, 2)? = 60.0;
+    assert_eq!(matrix[(1, 2)], 60.0);
+    assert_eq!((matrix.row_count(), matrix.column_count()), (2, 3));
     Ok(())
 }
 ```
