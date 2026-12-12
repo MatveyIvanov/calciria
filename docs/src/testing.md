@@ -55,6 +55,40 @@ Tests of the size limit use layout validation without attempting enormous
 allocations. Do not rely on an actual out-of-memory condition to make required
 checks pass or fail.
 
+## Reference fixtures and numerical helpers
+
+Keep shared numerical assertions in `tests/support/` and reference values in
+`tests/fixtures/`. `assert_error_within(error, limit)` accepts an already-computed
+error measure and an inclusive bound. Both must be finite and nonnegative;
+either sign of zero is accepted. Each test chooses and justifies its metric
+and limit. A scalar absolute error can use `(actual - reference).abs()`;
+relative errors, residuals, and scaling need definitions appropriate to their
+operation. Overflow to infinity fails the assertion. This helper does not
+use the library's comparison API or set its approximate-equality contract.
+
+The rectangular transpose fixture contains a `2 x 3` row-major input and its
+`3 x 2` mathematical transpose. Its source values are exact rational numbers
+in `scripts/generate-reference-fixtures.py`. The generator uses Python's
+standard-library `Fraction`, transposes the rational rows, and verifies that
+every value converts exactly to binary64. These fixtures need zero error
+tolerance because the operation only rearranges exactly representable values.
+The checked-in Rust arrays can be used without Python or network access.
+
+Regenerate and check the fixture from the repository root with Python 3.7 or
+newer; no Python packages are needed:
+
+```sh
+python3 scripts/generate-reference-fixtures.py
+python3 scripts/generate-reference-fixtures.py --check
+cargo test --locked --test numerical_support --no-default-features
+```
+
+CI checks that regeneration matches the committed fixture. New fixtures must
+record their source inputs, generation procedure, reference precision, output
+order, and any rounding performed during conversion. Required checks use fixed
+fixtures; add a seeded generator only when a specific algorithm needs it and
+retain a minimal failing case.
+
 ## Numerical tests
 
 - Use an independent reference for every algorithm. Use analytical results
@@ -94,5 +128,5 @@ The v0.1 test matrix must exercise the minimal configuration and `linalg`.
 Cover the supported 64-bit Linux, macOS, and Windows platforms and verify
 compatibility with the MSRV and current stable Rust. Required tests gate changes.
 See the [development workflow](development.md) for the toolchain, local
-commands, and CI requirements. The [open decisions](open-decisions.md) track
-test tooling needed for the planned API.
+commands, and CI requirements. CI also verifies reference-fixture regeneration
+and compiles and smoke-tests the benchmark targets.

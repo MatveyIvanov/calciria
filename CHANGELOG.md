@@ -4,6 +4,11 @@
 
 ### Added
 
+- Reproducible exact-rational reference fixtures and an assertion helper for
+  operation-specific numerical error bounds.
+- Criterion benchmarks comparing indexed vector scans with nalgebra, CI smoke
+  checks, and a manual measurement workflow retaining samples and environment.
+
 - Generic owning `Matrix<T = f64>` with row-wise input, validated dimensions,
   checked access, tuple indexing, element mutation, and exact shape-aware equality.
 - Structured `MatrixConstructionError` and `MatrixAccessError` diagnostics,

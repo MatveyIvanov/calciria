@@ -60,6 +60,9 @@ cargo clippy --locked --all-targets --no-default-features -- -D warnings
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --no-default-features
 cargo test --locked --features linalg
+python3 scripts/generate-reference-fixtures.py --check
+cargo bench --locked --no-default-features --bench containers -- --test
+cargo bench --locked --features linalg --bench containers -- --test
 cargo doc --locked --no-deps --all-features
 python3 scripts/check-docs.py
 mdbook build docs
