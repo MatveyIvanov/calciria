@@ -1,6 +1,8 @@
 use std::ops::{Index, IndexMut};
 
 use crate::error::VectorAccessError;
+#[cfg(feature = "linalg")]
+use crate::{buffer, error::AllocationError};
 
 /// An owning, fixed-length vector with zero-based indices.
 ///
@@ -165,6 +167,43 @@ impl<T> Vector<T> {
         self.elements
             .get_mut(index)
             .ok_or(VectorAccessError::OutOfBounds { index, len })
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl Vector<f64> {
+    /// Creates a vector of `len` positive zeros (`0.0`).
+    ///
+    /// Requires `linalg`. Initialization takes O(len) time and element storage.
+    /// Length zero creates an empty vector without allocating element storage.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AllocationError`](crate::error::AllocationError) if the buffer
+    /// layout is too large or fallible reservation reports a failure.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::Vector;
+    ///
+    /// let mut vector = Vector::zeros(3)?;
+    /// vector[1] = 5.0;
+    /// assert_eq!(vector, Vector::from_vec(vec![0.0, 5.0, 0.0]));
+    /// # Ok::<(), calciria::error::AllocationError>(())
+    /// ```
+    ///
+    /// Numerical initialization is available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::Vector;
+    ///
+    /// let vector = Vector::<i32>::zeros(3);
+    /// ```
+    pub fn zeros(len: usize) -> Result<Self, AllocationError> {
+        let mut elements = buffer::try_with_capacity(len)?;
+        elements.resize(len, 0.0);
+        Ok(Self { elements })
     }
 }
 
@@ -351,5 +390,33 @@ mod tests {
 
         assert_eq!(positive_zero, negative_zero);
         assert_ne!(nan, nan);
+    }
+}
+
+#[cfg(all(test, feature = "linalg"))]
+mod numerical_tests {
+    use super::Vector;
+    use crate::error::AllocationError;
+
+    #[test]
+    fn zeros_create_positive_zeros_and_preserve_length() {
+        for len in [0, 1, 7] {
+            let vector = Vector::zeros(len).unwrap();
+            assert_eq!(vector.len(), len);
+            assert!(vector.elements.iter().all(|value| value.to_bits() == 0));
+            if len == 0 {
+                assert_eq!(vector.elements.capacity(), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn zeros_reject_an_unrepresentable_buffer_before_allocation() {
+        let len = (isize::MAX as usize) / size_of::<f64>() + 1;
+        assert!(matches!(
+            Vector::zeros(len),
+            Err(AllocationError::BufferTooLarge { element_count, element_size })
+                if element_count == len && element_size == size_of::<f64>()
+        ));
     }
 }

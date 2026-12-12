@@ -22,7 +22,7 @@ jobs:
       - name: Install development toolchain
         run: rustup toolchain install --no-self-update
       - name: Verify benchmark workloads
-        run: cargo bench --locked --no-default-features --bench containers -- --test
+        run: cargo bench --locked --features linalg --bench containers -- --test
       - name: Record environment
         run: |
           mkdir -p target/benchmark-results
@@ -39,7 +39,7 @@ jobs:
         run: |
           for repetition in 1 2 3
           do
-            cargo bench --locked --no-default-features --bench containers -- --noplot --verbose --save-baseline "run-${repetition}" 2>&1 | tee "target/benchmark-results/run-${repetition}.log"
+            cargo bench --locked --features linalg --bench containers -- --noplot --verbose --save-baseline "run-${repetition}" 2>&1 | tee "target/benchmark-results/run-${repetition}.log"
           done
       - name: Retain samples and environment
         if: always()

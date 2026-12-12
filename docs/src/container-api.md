@@ -24,7 +24,9 @@ use calciria::error::{
 In v0.1, the base API includes these types and structural operations without
 `linalg`. Implementation modules remain private; the public paths do
 not expose the source-file organization. Numerical methods and algorithms
-follow the existing `linalg` feature boundary.
+follow the existing `linalg` feature boundary. The
+[initialization and transpose contract](initialization.md) specifies their
+methods and the feature-gated `MatrixInitializationError`.
 
 ## Construction from a vector
 
@@ -321,9 +323,9 @@ Its `Error::source()` exposes the stored `TryReserveError`; `BufferTooLarge`
 has no underlying source error. Constructing either variant requires no heap
 allocation. Diagnostic message wording is not a stable parsing format.
 
-Numerical operations carry allocation failures through their domain-specific
-errors. Those wrappers and their precedence relative to numerical failures
-are specified with the corresponding operation.
+An operation with only allocation failures returns `AllocationError` directly.
+Operations with additional failure domains wrap it in their domain-specific
+errors. Each operation specifies its error type and validation precedence.
 
 ### New-buffer validation
 

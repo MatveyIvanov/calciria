@@ -4,6 +4,7 @@
 - [v0.1 roadmap](roadmap-v0.1.md)
 - [Architecture](architecture.md)
 - [Container API contract](container-api.md)
+- [Initialization and transpose](initialization.md)
 - [Rust style and API design](style-guide.md)
 - [Numerical contracts](numerics.md)
 - [Testing](testing.md)

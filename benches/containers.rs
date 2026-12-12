@@ -4,6 +4,10 @@ use calciria::Vector;
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use nalgebra::DVector;
 
+#[cfg(feature = "linalg")]
+#[path = "support/initializers.rs"]
+mod initializers;
+
 fn scan_calciria(values: &Vector) -> f64 {
     let mut sum = 0.0;
     for index in 0..values.len() {
@@ -49,5 +53,8 @@ fn indexed_scan(criterion: &mut Criterion) {
     group.finish();
 }
 
+#[cfg(not(feature = "linalg"))]
 criterion_group!(benches, indexed_scan);
+#[cfg(feature = "linalg")]
+criterion_group!(benches, indexed_scan, initializers::benchmarks);
 criterion_main!(benches);
