@@ -236,6 +236,168 @@ impl fmt::Display for VectorAccessError {
 
 impl Error for VectorAccessError {}
 
+/// A failure to create a library-owned numerical buffer.
+///
+/// Counts are measured in elements and element sizes in bytes. Layout errors
+/// have no source. A reservation error exposes the original
+/// [`std::collections::TryReserveError`] through [`Error::source`].
+///
+/// # Examples
+///
+/// Downstream matches need a wildcard arm for future variants.
+///
+/// ```
+/// use calciria::error::AllocationError;
+///
+/// fn requested_count(error: &AllocationError) -> Option<usize> {
+///     match error {
+///         AllocationError::BufferTooLarge { element_count, .. }
+///         | AllocationError::ReservationFailed { element_count, .. } => Some(*element_count),
+///         _ => None,
+///     }
+/// }
+///
+/// let error = AllocationError::BufferTooLarge { element_count: usize::MAX, element_size: 8 };
+/// assert_eq!(requested_count(&error), Some(usize::MAX));
+/// ```
+///
+/// Listing the current variants alone gives a non-exhaustive match.
+///
+/// ```compile_fail,E0004
+/// use calciria::error::AllocationError;
+///
+/// fn requested_count(error: &AllocationError) -> Option<usize> {
+///     match error {
+///         AllocationError::BufferTooLarge { element_count, .. }
+///         | AllocationError::ReservationFailed { element_count, .. } => Some(*element_count),
+///     }
+/// }
+/// ```
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum AllocationError {
+    /// The requested element count and size exceed a representable array layout.
+    BufferTooLarge {
+        element_count: usize,
+        element_size: usize,
+    },
+    /// Fallible reservation rejected the request after layout validation.
+    ReservationFailed {
+        element_count: usize,
+        element_size: usize,
+        source: std::collections::TryReserveError,
+    },
+}
+
+impl fmt::Display for AllocationError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::BufferTooLarge {
+                element_count,
+                element_size,
+            } => write!(
+                formatter,
+                "a buffer for {element_count} elements of {element_size} bytes exceeds the allocation layout limit"
+            ),
+            Self::ReservationFailed {
+                element_count,
+                element_size,
+                source,
+            } => write!(
+                formatter,
+                "failed to reserve a buffer for {element_count} elements of {element_size} bytes: {source}"
+            ),
+        }
+    }
+}
+
+impl Error for AllocationError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::BufferTooLarge { .. } => None,
+            Self::ReservationFailed { source, .. } => Some(source),
+        }
+    }
+}
+
+/// A failure to initialize an `f64` matrix with zeros or an identity diagonal.
+///
+/// Requires the `linalg` feature. Dimension-product overflow is reported before
+/// allocation. An allocation failure exposes [`AllocationError`] as its source.
+///
+/// # Examples
+///
+/// Downstream matches need a wildcard arm for future variants.
+///
+/// ```
+/// use calciria::error::MatrixInitializationError;
+///
+/// fn overflowing_shape(error: &MatrixInitializationError) -> Option<(usize, usize)> {
+///     match error {
+///         MatrixInitializationError::SizeOverflow { rows, cols } => Some((*rows, *cols)),
+///         MatrixInitializationError::Allocation { .. } => None,
+///         _ => None,
+///     }
+/// }
+///
+/// let error = MatrixInitializationError::SizeOverflow { rows: usize::MAX, cols: 2 };
+/// assert_eq!(overflowing_shape(&error), Some((usize::MAX, 2)));
+/// ```
+///
+/// Listing the current variants alone gives a non-exhaustive match.
+///
+/// ```compile_fail,E0004
+/// use calciria::error::MatrixInitializationError;
+///
+/// fn overflowing_shape(error: &MatrixInitializationError) -> Option<(usize, usize)> {
+///     match error {
+///         MatrixInitializationError::SizeOverflow { rows, cols } => Some((*rows, *cols)),
+///         MatrixInitializationError::Allocation { .. } => None,
+///     }
+/// }
+/// ```
+#[cfg(feature = "linalg")]
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum MatrixInitializationError {
+    /// The product of the supplied row and column counts exceeds `usize::MAX`.
+    SizeOverflow { rows: usize, cols: usize },
+    /// The result buffer could not be created.
+    Allocation { source: AllocationError },
+}
+
+#[cfg(feature = "linalg")]
+impl fmt::Display for MatrixInitializationError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SizeOverflow { rows, cols } => write!(
+                formatter,
+                "the number of elements for a {rows} x {cols} matrix exceeds usize::MAX"
+            ),
+            Self::Allocation { source } => {
+                write!(formatter, "matrix initialization failed: {source}")
+            }
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl Error for MatrixInitializationError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::SizeOverflow { .. } => None,
+            Self::Allocation { source } => Some(source),
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl From<AllocationError> for MatrixInitializationError {
+    fn from(source: AllocationError) -> Self {
+        Self::Allocation { source }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error;
@@ -291,5 +453,109 @@ mod tests {
         let message = error.to_string();
         assert!(message.contains("42"));
         assert!(message.contains('3'));
+    }
+}
+
+#[cfg(test)]
+mod allocation_tests {
+    use std::collections::TryReserveError;
+    use std::error::Error;
+
+    use super::AllocationError;
+
+    fn capacity_error() -> TryReserveError {
+        Vec::<u8>::new().try_reserve_exact(usize::MAX).unwrap_err()
+    }
+
+    #[test]
+    fn layout_error_has_request_diagnostics_and_no_source() {
+        let error = AllocationError::BufferTooLarge {
+            element_count: 1701,
+            element_size: 8,
+        };
+        let message = error.to_string();
+        assert!(message.contains("1701"));
+        assert!(message.contains('8'));
+        assert!(error.source().is_none());
+    }
+
+    #[test]
+    fn reservation_error_preserves_request_and_underlying_error() {
+        let source = capacity_error();
+        let source_message = source.to_string();
+        let error = AllocationError::ReservationFailed {
+            element_count: 37,
+            element_size: 8,
+            source,
+        };
+        let message = error.to_string();
+        assert!(message.contains("37"));
+        assert!(message.contains('8'));
+        assert!(message.contains(&source_message));
+        let source = error.source().unwrap();
+        assert!(source.downcast_ref::<TryReserveError>().is_some());
+        assert_eq!(source.to_string(), source_message);
+    }
+
+    #[cfg(feature = "linalg")]
+    #[test]
+    fn initialization_size_error_has_shape_diagnostics_and_no_source() {
+        let error = super::MatrixInitializationError::SizeOverflow {
+            rows: usize::MAX,
+            cols: 17,
+        };
+        let message = error.to_string();
+        assert!(message.contains(&usize::MAX.to_string()));
+        assert!(message.contains("17"));
+        assert!(error.source().is_none());
+    }
+
+    #[cfg(feature = "linalg")]
+    #[test]
+    fn initialization_error_preserves_both_allocation_variants_and_source_chain() {
+        use super::MatrixInitializationError;
+
+        let layout = AllocationError::BufferTooLarge {
+            element_count: 41,
+            element_size: 8,
+        };
+        let wrapped = MatrixInitializationError::from(layout);
+        assert!(matches!(
+            wrapped,
+            MatrixInitializationError::Allocation {
+                source: AllocationError::BufferTooLarge {
+                    element_count: 41,
+                    element_size: 8
+                }
+            }
+        ));
+        let source = wrapped.source().unwrap();
+        assert!(source.downcast_ref::<AllocationError>().is_some());
+        assert!(source.source().is_none());
+        assert!(wrapped.to_string().contains(&source.to_string()));
+
+        let reservation = AllocationError::ReservationFailed {
+            element_count: 43,
+            element_size: 8,
+            source: capacity_error(),
+        };
+        let wrapped = MatrixInitializationError::from(reservation);
+        let source = wrapped.source().unwrap();
+        assert!(matches!(
+            source.downcast_ref::<AllocationError>().unwrap(),
+            AllocationError::ReservationFailed {
+                element_count: 43,
+                element_size: 8,
+                ..
+            }
+        ));
+        assert!(
+            source
+                .source()
+                .unwrap()
+                .downcast_ref::<TryReserveError>()
+                .is_some()
+        );
+        assert!(wrapped.to_string().contains(&source.to_string()));
     }
 }

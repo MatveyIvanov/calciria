@@ -1,6 +1,11 @@
 use std::ops::{Index, IndexMut};
 
 use crate::error::{MatrixAccessError, MatrixConstructionError};
+#[cfg(feature = "linalg")]
+use crate::{
+    buffer,
+    error::{AllocationError, MatrixInitializationError},
+};
 
 /// An owning matrix with fixed dimensions and zero-based coordinates.
 ///
@@ -242,6 +247,128 @@ impl<T> Matrix<T> {
         // Valid coordinates give an offset below rows * cols, which the
         // constructor checked is representable and equals the buffer length.
         Ok(row * self.cols + col)
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl Matrix<f64> {
+    /// Creates a `rows` by `cols` matrix of positive zeros (`0.0`).
+    ///
+    /// Requires `linalg`. Initialization takes O(rows * cols) time and element
+    /// storage. A zero dimension preserves both dimensions, takes constant time,
+    /// and needs no element-storage allocation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MatrixInitializationError::SizeOverflow`](crate::error::MatrixInitializationError::SizeOverflow)
+    /// if `rows * cols` exceeds `usize::MAX`, before checking the buffer layout.
+    /// Returns [`MatrixInitializationError::Allocation`](crate::error::MatrixInitializationError::Allocation)
+    /// if the layout is too large or fallible reservation reports a failure.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::Matrix;
+    ///
+    /// let matrix = Matrix::zeros(2, 3)?;
+    /// assert_eq!((matrix.row_count(), matrix.column_count()), (2, 3));
+    /// assert_eq!(matrix[(1, 2)], 0.0);
+    /// # Ok::<(), calciria::error::MatrixInitializationError>(())
+    /// ```
+    pub fn zeros(rows: usize, cols: usize) -> Result<Self, MatrixInitializationError> {
+        let count = rows
+            .checked_mul(cols)
+            .ok_or(MatrixInitializationError::SizeOverflow { rows, cols })?;
+        let mut elements = buffer::try_with_capacity(count)?;
+        elements.resize(count, 0.0);
+        Ok(Self {
+            rows,
+            cols,
+            elements,
+        })
+    }
+
+    /// Creates a square identity matrix with `size` rows and columns.
+    ///
+    /// Requires `linalg`. Diagonal entries are exactly `1.0`; all other entries
+    /// are positive zero. Initialization takes O(size squared) time and element
+    /// storage. Size zero creates a `0 x 0` matrix without element storage.
+    ///
+    /// # Errors
+    ///
+    /// Uses the shape and allocation checks of [`zeros`](Self::zeros), in the
+    /// same order, with both dimensions equal to `size`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::Matrix;
+    ///
+    /// let identity = Matrix::identity(2)?;
+    /// assert_eq!(identity[(0, 0)], 1.0);
+    /// assert_eq!(identity[(0, 1)], 0.0);
+    /// assert_eq!(identity[(1, 1)], 1.0);
+    /// # Ok::<(), calciria::error::MatrixInitializationError>(())
+    /// ```
+    pub fn identity(size: usize) -> Result<Self, MatrixInitializationError> {
+        let mut matrix = Self::zeros(size, size)?;
+        for index in 0..size {
+            matrix[(index, index)] = 1.0;
+        }
+        Ok(matrix)
+    }
+
+    /// Copies the transpose into a new owned matrix, preserving `self`.
+    ///
+    /// Requires `linalg`. The result has `self.column_count()` rows and
+    /// `self.row_count()` columns, with `result[(col, row)] = self[(row, col)]`.
+    /// No arithmetic is performed: finite values, signed zeros, infinities,
+    /// and NaNs are preserved. The result can outlive the source and be changed
+    /// independently. The source remains unchanged on success and error.
+    ///
+    /// Takes O(rows * cols) time and new element storage. Empty matrices take
+    /// constant time, swap dimensions, and need no element-storage allocation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AllocationError`](crate::error::AllocationError) if creating
+    /// the result buffer fails under the fallible allocation contract.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::Matrix;
+    ///
+    /// let output = {
+    ///     let source = Matrix::from_vec(1, 2, vec![3.0, 7.0])?;
+    ///     source.transpose()?
+    /// };
+    /// assert_eq!((output.row_count(), output.column_count()), (2, 1));
+    /// assert_eq!(output[(1, 0)], 7.0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// Transpose is available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::Matrix;
+    ///
+    /// let matrix = Matrix::from_vec(1, 2, vec![3_i32, 7]).unwrap();
+    /// let output = matrix.transpose();
+    /// ```
+    pub fn transpose(&self) -> Result<Self, AllocationError> {
+        let mut elements = buffer::try_with_capacity(self.elements.len())?;
+        // An empty matrix can have a nonzero dimension as large as usize::MAX.
+        if !self.is_empty() {
+            for col in 0..self.cols {
+                elements.extend(self.elements.chunks_exact(self.cols).map(|row| row[col]));
+            }
+        }
+        Ok(Self {
+            rows: self.cols,
+            cols: self.rows,
+            elements,
+        })
     }
 }
 
@@ -491,5 +618,154 @@ mod tests {
 
         assert_eq!(positive, negative);
         assert_ne!(nan, nan);
+    }
+}
+
+#[cfg(all(test, feature = "linalg"))]
+mod numerical_tests {
+    use super::Matrix;
+    use crate::error::{AllocationError, MatrixInitializationError};
+
+    #[test]
+    fn zeros_preserve_rectangular_and_empty_shapes() {
+        for (rows, cols) in [
+            (2, 3),
+            (3, 2),
+            (1, 1),
+            (0, 0),
+            (0, 3),
+            (3, 0),
+            (0, usize::MAX),
+            (usize::MAX, 0),
+        ] {
+            let matrix = Matrix::zeros(rows, cols).unwrap();
+            assert_eq!((matrix.row_count(), matrix.column_count()), (rows, cols));
+            assert_eq!(matrix.elements.len(), rows * cols);
+            assert!(matrix.elements.iter().all(|value| value.to_bits() == 0));
+            if matrix.is_empty() {
+                assert_eq!(matrix.elements.capacity(), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn zero_matrix_checks_shape_before_buffer_layout() {
+        assert!(matches!(
+            Matrix::zeros(usize::MAX, 2),
+            Err(MatrixInitializationError::SizeOverflow {
+                rows: usize::MAX,
+                cols: 2
+            })
+        ));
+        let count = (isize::MAX as usize) / size_of::<f64>() + 1;
+        assert!(matches!(
+            Matrix::zeros(1, count),
+            Err(MatrixInitializationError::Allocation {
+                source: AllocationError::BufferTooLarge { element_count, element_size }
+            }) if element_count == count && element_size == size_of::<f64>()
+        ));
+    }
+
+    #[test]
+    fn identity_has_ones_on_the_diagonal_and_positive_zeros_elsewhere() {
+        for size in [0, 1, 4] {
+            let matrix = Matrix::identity(size).unwrap();
+            assert_eq!((matrix.row_count(), matrix.column_count()), (size, size));
+            for row in 0..size {
+                for col in 0..size {
+                    let expected: f64 = if row == col { 1.0 } else { 0.0 };
+                    assert_eq!(matrix[(row, col)].to_bits(), expected.to_bits());
+                }
+            }
+            if size == 0 {
+                assert_eq!(matrix.elements.capacity(), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn identity_distinguishes_shape_overflow_from_invalid_layout() {
+        let overflow_size = 1_usize << (usize::BITS / 2);
+        assert!(matches!(
+            Matrix::identity(overflow_size),
+            Err(MatrixInitializationError::SizeOverflow { rows, cols })
+                if rows == overflow_size && cols == overflow_size
+        ));
+        let layout_size = 1_usize << ((usize::BITS - 4) / 2);
+        assert!(matches!(
+            Matrix::identity(layout_size),
+            Err(MatrixInitializationError::Allocation {
+                source: AllocationError::BufferTooLarge { element_count, element_size }
+            }) if element_count == layout_size * layout_size && element_size == size_of::<f64>()
+        ));
+    }
+
+    #[test]
+    fn transpose_maps_rectangles_into_independent_storage() {
+        let mut source = Matrix::from_vec(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+        let mut transposed = source.transpose().unwrap();
+        assert_eq!((transposed.row_count(), transposed.column_count()), (3, 2));
+        assert_eq!(transposed.elements, [1.0, 4.0, 2.0, 5.0, 3.0, 6.0]);
+        assert_ne!(source.elements.as_ptr(), transposed.elements.as_ptr());
+        transposed[(1, 0)] = 20.0;
+        assert_eq!(source.elements, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+        source[(0, 2)] = 30.0;
+        assert_eq!(transposed[(2, 0)], 3.0);
+    }
+
+    #[test]
+    fn empty_transpose_swaps_dimensions_without_element_storage() {
+        for (rows, cols) in [(0, 0), (0, 3), (3, 0), (0, usize::MAX), (usize::MAX, 0)] {
+            let source = Matrix::<f64>::from_vec(rows, cols, vec![]).unwrap();
+            let transposed = source.transpose().unwrap();
+            assert_eq!(
+                (transposed.row_count(), transposed.column_count()),
+                (cols, rows)
+            );
+            assert_eq!(transposed.elements.capacity(), 0);
+            assert_eq!(transposed.transpose().unwrap(), source);
+        }
+    }
+
+    #[test]
+    fn double_transpose_restores_square_rectangular_row_and_column_matrices() {
+        for (rows, cols) in [(2, 3), (3, 2), (2, 2), (1, 6), (6, 1), (1, 1)] {
+            let data = (0..rows * cols).map(|index| index as f64 * 0.125).collect();
+            let source = Matrix::from_vec(rows, cols, data).unwrap();
+            assert_eq!(source.transpose().unwrap().transpose().unwrap(), source);
+        }
+    }
+
+    #[test]
+    fn transpose_preserves_nonfinite_values_signed_zeros_and_extreme_scales() {
+        let values = [
+            0.0,
+            -0.0,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::MAX,
+            f64::from_bits(1),
+            -9.0,
+        ];
+        let source = Matrix::from_vec(2, 4, values.to_vec()).unwrap();
+        let transposed = source.transpose().unwrap();
+        let restored = transposed.transpose().unwrap();
+        for row in 0..2 {
+            for col in 0..4 {
+                let expected = values[row * 4 + col];
+                for actual in [
+                    source[(row, col)],
+                    transposed[(col, row)],
+                    restored[(row, col)],
+                ] {
+                    if expected.is_nan() {
+                        assert!(actual.is_nan());
+                    } else {
+                        assert_eq!(actual.to_bits(), expected.to_bits());
+                    }
+                }
+            }
+        }
     }
 }

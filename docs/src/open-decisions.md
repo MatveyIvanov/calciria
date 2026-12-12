@@ -12,6 +12,8 @@ allocation are specified in the [container API contract](container-api.md).
 Compile-fail checks, reference fixtures, and numerical assertion helpers follow
 the [testing policy](testing.md). The [benchmarking guide](benchmarking.md)
 specifies the harness, reference library, workloads, CI checks, and retention.
+The [initialization and transpose contract](initialization.md) specifies those
+methods, their error types, validation order, and exact reference checks.
 The remaining decisions below belong to numerical operations and release
 tooling.
 

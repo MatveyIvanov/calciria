@@ -3,8 +3,9 @@
 A modular numerical computing library for Rust.
 
 **Status:** the generic owning `Matrix<T>` and `Vector<T>` support construction,
-access, element changes, and exact equality. Numerical APIs are under
-development; see the [v0.1 scope](docs/src/overview.md).
+access, element changes, and exact equality. With `linalg`, `f64` containers
+also support zero and identity initialization and owned transpose. See the
+[v0.1 scope](docs/src/overview.md).
 
 Calciria is designed around generic owning containers, explicit ownership and
 errors, and documented numerical contracts. The first milestone is dense
@@ -15,7 +16,8 @@ runtime dependencies.
 ## Features
 
 No features are enabled by default. `Matrix`, `Vector`, and their structural
-errors are available in every build. `linalg` enables the linear-algebra module.
+errors are available in every build. `linalg` enables `f64` initialization,
+owned transpose, and the linear-algebra module.
 The [architecture](docs/src/architecture.md) specifies how generic containers
 and numerical functionality fit together.
 
@@ -60,6 +62,7 @@ workflow.
 - [v0.1 roadmap](docs/src/roadmap-v0.1.md)
 - [Architecture and module boundaries](docs/src/architecture.md)
 - [Container API contract](docs/src/container-api.md)
+- [Initialization and transpose](docs/src/initialization.md)
 - [Rust style and API design](docs/src/style-guide.md)
 - [Numerical contracts](docs/src/numerics.md)
 - [Testing](docs/src/testing.md) and [benchmarking](docs/src/benchmarking.md)

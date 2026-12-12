@@ -67,8 +67,8 @@ scalar checksum; it performs no allocation. Both checksums are verified before
 measurement against `length / 16 * 120`, an exactly representable integer for
 these sizes. Inputs pass through `std::hint::black_box` in the timed closure.
 
-Use the following initial sizes for numerical benchmark cases as those
-operations become available:
+With `linalg`, the same target adds the following numerical cases from
+`benches/support/initializers.rs`, comparing each operation with nalgebra:
 
 | Operation | Baseline sizes | Timed work |
 | --- | --- | --- |
@@ -77,16 +77,28 @@ operations become available:
 | Identity | Dimensions 32 and 256 | Public initialization, including allocation |
 | Owned transpose | `32 x 32`, `256 x 256`, `32 x 256`, `256 x 32` | Public transpose, including result allocation |
 
-For matrix comparisons, record Calciria's row-major and nalgebra's column-major
-storage. Create matching logical inputs in native storage outside timing.
-Correctness checks must inspect logical coordinates, not compare flattened
-buffers with different layouts.
+Calciria matrices use row-major storage; nalgebra matrices use column-major
+storage. The transpose input at `(row, col)` is
+`(row * cols + col) as f64 * 0.125 - 17.0`. Both libraries receive matching
+logical inputs in native storage before timing. The nalgebra row-input
+conversion is outside the measurement. Checks inspect logical coordinates,
+including the unchanged inputs, and compare both outputs with the independent
+coordinate formula. Initialization checks use exact analytical values and
+verify the positive sign of zero. These inputs and outputs need no tolerance.
+
+Calciria measurements include shape/layout checks and fallible reservation;
+nalgebra's allocating constructors use its own allocation policy. Both paths
+measure the complete public operation and produce owned outputs.
 
 For allocating operations, use `iter_batched` with immutable inputs prepared
 outside timing and return the owned output from the timed closure. Criterion
 0.7 drops returned outputs after the measured interval. Keep the same timing
-scope and batch policy for both implementations; cap batch size for large
-outputs. Record input-copying or layout conversion when a case requires it.
+scope and batch policy for both implementations. The current numerical cases
+use `BatchSize::NumIterations(16)`, holding at most 16 outputs per batch: 8 MiB
+of result elements at the largest specified size, plus allocator and harness
+overhead. Batch bookkeeping is part of the measured interval; output
+destruction is outside it. Record input-copying or layout
+conversion when a case requires it.
 [Criterion timing loops](https://docs.rs/criterion/0.7.0/criterion/struct.Bencher.html)
 
 ## Running and retaining measurements
@@ -99,7 +111,9 @@ cargo bench --locked --no-default-features --bench containers -- --test
 cargo bench --locked --features linalg --bench containers -- --test
 ```
 
-These smoke tests run in the existing compiler/platform CI matrix, including
+The minimal configuration runs six indexed-scan cases. Enabling `linalg` adds
+26 initialization and transpose cases. Both configurations run in the
+existing compiler/platform CI matrix, including
 the MSRV. Regular CI does not collect timing measurements or gate on elapsed
 time.
 
@@ -107,8 +121,8 @@ On an otherwise idle machine, collect a baseline and compare another revision
 using the same toolchain, hardware, flags, and workload:
 
 ```sh
-cargo bench --locked --no-default-features --bench containers -- --noplot --verbose --save-baseline before
-cargo bench --locked --no-default-features --bench containers -- --noplot --verbose --baseline before
+cargo bench --locked --features linalg --bench containers -- --noplot --verbose --save-baseline before
+cargo bench --locked --features linalg --bench containers -- --noplot --verbose --baseline before
 ```
 
 Use the optimized Cargo `bench` profile. The default configuration uses no
@@ -126,7 +140,7 @@ Criterion writes raw samples and estimates under `target/criterion`, or the
 overrides this location. Preserve that directory, including named
 baselines, alongside the environment details. The manually dispatched
 `Benchmarks` workflow runs three repetitions on `ubuntu-24.04` with the pinned
-toolchain and no optional library features. It uploads samples, console output,
+toolchain and the `linalg` feature. It uploads samples, console output,
 lockfile, workflow configuration, compiler and CPU information as an artifact
 retained for 30 days. Hosted-runner measurements are exploratory because the
 hardware and load can differ between runs. Preserve release baselines with

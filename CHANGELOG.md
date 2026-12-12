@@ -4,6 +4,11 @@
 
 ### Added
 
+- `f64` zero vectors and matrices, identity matrices, and owned matrix transpose
+  under `linalg`, with fallible allocation and typed initialization errors.
+- Exact initialization and transpose tests, feature-boundary compile-fail
+  examples, and allocation-inclusive comparison benchmarks against nalgebra.
+
 - Reproducible exact-rational reference fixtures and an assertion helper for
   operation-specific numerical error bounds.
 - Criterion benchmarks comparing indexed vector scans with nalgebra, CI smoke
