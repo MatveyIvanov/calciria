@@ -15,8 +15,9 @@ Matrix construction validates the dimensions and input length; empty matrices
 retain both dimensions. These capabilities require no feature flags.
 With `linalg`, `f64` containers also support zero initialization, identity
 matrices, and owned transpose with fallible output allocation. Their behavior
-is specified in [initialization and transpose](initialization.md). Arithmetic,
-approximate comparison, factorization, and solve remain under development.
+is specified in [initialization and transpose](initialization.md). The feature
+also enables [approximate comparison](comparison.md) with validated explicit
+tolerances. Arithmetic, factorization, and solve remain under development.
 
 ## Planned v0.1 capabilities
 

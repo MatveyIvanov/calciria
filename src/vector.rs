@@ -2,7 +2,10 @@ use std::ops::{Index, IndexMut};
 
 use crate::error::VectorAccessError;
 #[cfg(feature = "linalg")]
-use crate::{buffer, error::AllocationError};
+use crate::{
+    ComparisonTolerance, buffer, comparison,
+    error::{AllocationError, VectorComparisonError},
+};
 
 /// An owning, fixed-length vector with zero-based indices.
 ///
@@ -172,6 +175,59 @@ impl<T> Vector<T> {
 
 #[cfg(feature = "linalg")]
 impl Vector<f64> {
+    /// Compares corresponding elements using explicit absolute and relative tolerances.
+    ///
+    /// Requires `linalg`. Every pair must satisfy the scalar rules documented on
+    /// [`ComparisonTolerance`]. NaN is never close; infinities are close only when
+    /// equal. Equal-shaped empty containers are close. Exact `PartialEq` is unchanged.
+    ///
+    /// Borrows both inputs without changing or allocating storage. Takes O(len)
+    /// time in the worst case and O(1) extra space, stopping at the first pair
+    /// that is not close. Approximate equality is symmetric but is not transitive.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VectorComparisonError::LengthMismatch`] if lengths differ, before examining elements.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::{ComparisonTolerance, Vector};
+    ///
+    /// let left = Vector::from_vec(vec![1.0, 2.0]);
+    /// let right = Vector::from_vec(vec![1.001, 2.002]);
+    /// let tolerance = ComparisonTolerance::new(0.0, 0.01)?;
+    /// assert!(left.approx_eq(&right, tolerance)?);
+    /// assert_ne!(left, right);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// Approximate comparison is available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::{ComparisonTolerance, Vector};
+    /// let tolerance = ComparisonTolerance::new(0.0, 0.01).unwrap();
+    /// let value = Vector::from_vec(vec![1_i32]);
+    /// let result = value.approx_eq(&value, tolerance);
+    /// ```
+    pub fn approx_eq(
+        &self,
+        other: &Self,
+        tolerance: ComparisonTolerance,
+    ) -> Result<bool, VectorComparisonError> {
+        if self.len() != other.len() {
+            return Err(VectorComparisonError::LengthMismatch {
+                left_len: self.len(),
+                right_len: other.len(),
+            });
+        }
+        Ok(self
+            .elements
+            .iter()
+            .zip(&other.elements)
+            .all(|(&left, &right)| comparison::scalar_eq(left, right, tolerance)))
+    }
+
     /// Creates a vector of `len` positive zeros (`0.0`).
     ///
     /// Requires `linalg`. Initialization takes O(len) time and element storage.
@@ -418,5 +474,36 @@ mod numerical_tests {
             Err(AllocationError::BufferTooLarge { element_count, element_size })
                 if element_count == len && element_size == size_of::<f64>()
         ));
+    }
+}
+
+#[cfg(all(test, feature = "linalg"))]
+mod comparison_tests {
+    use super::*;
+
+    #[test]
+    fn comparison_checks_lengths_before_elements() {
+        let tolerance = ComparisonTolerance::new(0.0, 0.0).unwrap();
+        let left = Vector::from_vec(vec![f64::NAN]);
+        let right = Vector::from_vec(vec![f64::NAN; 2]);
+        assert!(matches!(
+            left.approx_eq(&right, tolerance),
+            Err(VectorComparisonError::LengthMismatch {
+                left_len: 1,
+                right_len: 2
+            })
+        ));
+    }
+
+    #[test]
+    fn comparison_visits_every_pair_and_preserves_inputs() {
+        let tolerance = ComparisonTolerance::new(0.125, 0.0).unwrap();
+        let left = Vector::from_vec(vec![1.0, 2.0, 3.0, 4.0]);
+        let mut right = Vector::from_vec(vec![1.125, 2.125, 3.125, 4.125]);
+        assert!(left.approx_eq(&right, tolerance).unwrap());
+        right.elements[3] = 9.0;
+        assert!(!left.approx_eq(&right, tolerance).unwrap());
+        assert_eq!(left.elements, vec![1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(right.elements, vec![1.125, 2.125, 3.125, 9.0]);
     }
 }

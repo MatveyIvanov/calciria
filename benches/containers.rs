@@ -5,6 +5,10 @@ use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_m
 use nalgebra::DVector;
 
 #[cfg(feature = "linalg")]
+#[path = "support/comparison.rs"]
+mod comparison;
+
+#[cfg(feature = "linalg")]
 #[path = "support/initializers.rs"]
 mod initializers;
 
@@ -56,5 +60,10 @@ fn indexed_scan(criterion: &mut Criterion) {
 #[cfg(not(feature = "linalg"))]
 criterion_group!(benches, indexed_scan);
 #[cfg(feature = "linalg")]
-criterion_group!(benches, indexed_scan, initializers::benchmarks);
+criterion_group!(
+    benches,
+    indexed_scan,
+    initializers::benchmarks,
+    comparison::benchmarks
+);
 criterion_main!(benches);

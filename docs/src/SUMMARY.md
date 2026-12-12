@@ -5,6 +5,7 @@
 - [Architecture](architecture.md)
 - [Container API contract](container-api.md)
 - [Initialization and transpose](initialization.md)
+- [Approximate comparison](comparison.md)
 - [Rust style and API design](style-guide.md)
 - [Numerical contracts](numerics.md)
 - [Testing](testing.md)

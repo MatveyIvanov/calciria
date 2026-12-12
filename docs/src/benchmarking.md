@@ -101,6 +101,27 @@ destruction is outside it. Record input-copying or layout
 conversion when a case requires it.
 [Criterion timing loops](https://docs.rs/criterion/0.7.0/criterion/struct.Bencher.html)
 
+### Approximate comparison
+
+`benches/support/comparison.rs` uses vector lengths 16, 1,024, and 65,536,
+and matrix shapes `32 x 32`, `256 x 256`, `32 x 256`, and `256 x 32`.
+Inputs cycle through the exactly representable integers 1 through 16.
+Relative-comparison inputs multiply each value by `1 + 1/1024`, with absolute
+tolerance zero and relative tolerance `1/512`; mismatches multiply the selected
+value by two. Cases cover equal values, a full relative-comparison scan, and
+mismatches at the first and last logical coordinates. Those coordinates have
+matching scan positions in both native storage layouts. Throughput counts
+visited pairs. Construction, layout conversion, tolerance validation, and
+correctness assertions occur outside timing; the complete public comparison
+call is measured without allocation.
+
+nalgebra 0.33.3 provides inherent `relative_eq`, delegating to approx 0.5.1.
+It multiplies the scale by the relative tolerance; Calciria divides the
+difference by the scale. These formulations can disagree at floating-point
+boundaries. The benchmark inputs use normal finite values comfortably
+separated from those boundaries, with independently known expected results.
+See the [comparison contract](comparison.md) for Calciria's evaluation order.
+
 ## Running and retaining measurements
 
 Build and run the correctness checks for the benchmark workloads without
@@ -112,7 +133,8 @@ cargo bench --locked --features linalg --bench containers -- --test
 ```
 
 The minimal configuration runs six indexed-scan cases. Enabling `linalg` adds
-26 initialization and transpose cases. Both configurations run in the
+26 initialization and transpose cases and 56 approximate-comparison cases.
+Both configurations run in the
 existing compiler/platform CI matrix, including
 the MSRV. Regular CI does not collect timing measurements or gate on elapsed
 time.

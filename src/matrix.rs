@@ -3,8 +3,8 @@ use std::ops::{Index, IndexMut};
 use crate::error::{MatrixAccessError, MatrixConstructionError};
 #[cfg(feature = "linalg")]
 use crate::{
-    buffer,
-    error::{AllocationError, MatrixInitializationError},
+    ComparisonTolerance, buffer, comparison,
+    error::{AllocationError, MatrixComparisonError, MatrixInitializationError},
 };
 
 /// An owning matrix with fixed dimensions and zero-based coordinates.
@@ -252,6 +252,61 @@ impl<T> Matrix<T> {
 
 #[cfg(feature = "linalg")]
 impl Matrix<f64> {
+    /// Compares corresponding elements using explicit absolute and relative tolerances.
+    ///
+    /// Requires `linalg`. Every pair must satisfy the scalar rules documented on
+    /// [`ComparisonTolerance`]. NaN is never close; infinities are close only when
+    /// equal. Equal-shaped empty containers are close. Exact `PartialEq` is unchanged.
+    ///
+    /// Borrows both inputs without changing or allocating storage. Takes O(rows * cols)
+    /// time in the worst case and O(1) extra space, stopping at the first pair
+    /// that is not close. Approximate equality is symmetric but is not transitive.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MatrixComparisonError::ShapeMismatch`] if dimensions differ, before examining elements.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::{ComparisonTolerance, Matrix};
+    ///
+    /// let left = Matrix::from_vec(1, 2, vec![1.0, 2.0])?;
+    /// let right = Matrix::from_vec(1, 2, vec![1.001, 2.002])?;
+    /// let tolerance = ComparisonTolerance::new(0.0, 0.01)?;
+    /// assert!(left.approx_eq(&right, tolerance)?);
+    /// assert_ne!(left, right);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// Approximate comparison is available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::{ComparisonTolerance, Matrix};
+    /// let tolerance = ComparisonTolerance::new(0.0, 0.01).unwrap();
+    /// let value = Matrix::from_vec(1, 1, vec![1_i32]).unwrap();
+    /// let result = value.approx_eq(&value, tolerance);
+    /// ```
+    pub fn approx_eq(
+        &self,
+        other: &Self,
+        tolerance: ComparisonTolerance,
+    ) -> Result<bool, MatrixComparisonError> {
+        if self.rows != other.rows || self.cols != other.cols {
+            return Err(MatrixComparisonError::ShapeMismatch {
+                left_rows: self.rows,
+                left_cols: self.cols,
+                right_rows: other.rows,
+                right_cols: other.cols,
+            });
+        }
+        Ok(self
+            .elements
+            .iter()
+            .zip(&other.elements)
+            .all(|(&left, &right)| comparison::scalar_eq(left, right, tolerance)))
+    }
+
     /// Creates a `rows` by `cols` matrix of positive zeros (`0.0`).
     ///
     /// Requires `linalg`. Initialization takes O(rows * cols) time and element
@@ -767,5 +822,38 @@ mod numerical_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(all(test, feature = "linalg"))]
+mod comparison_tests {
+    use super::*;
+
+    #[test]
+    fn comparison_checks_dimensions_before_elements() {
+        let tolerance = ComparisonTolerance::new(0.0, 0.0).unwrap();
+        let left = Matrix::from_vec(1, 2, vec![f64::NAN; 2]).unwrap();
+        let right = Matrix::from_vec(2, 1, vec![f64::NAN; 2]).unwrap();
+        assert!(matches!(
+            left.approx_eq(&right, tolerance),
+            Err(MatrixComparisonError::ShapeMismatch {
+                left_rows: 1,
+                left_cols: 2,
+                right_rows: 2,
+                right_cols: 1
+            })
+        ));
+    }
+
+    #[test]
+    fn comparison_visits_every_pair_and_preserves_inputs() {
+        let tolerance = ComparisonTolerance::new(0.125, 0.0).unwrap();
+        let left = Matrix::from_vec(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+        let mut right = Matrix::from_vec(2, 2, vec![1.125, 2.125, 3.125, 4.125]).unwrap();
+        assert!(left.approx_eq(&right, tolerance).unwrap());
+        right.elements[3] = 9.0;
+        assert!(!left.approx_eq(&right, tolerance).unwrap());
+        assert_eq!(left.elements, vec![1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(right.elements, vec![1.125, 2.125, 3.125, 9.0]);
     }
 }
