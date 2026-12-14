@@ -6,7 +6,7 @@
 //!
 //! [`Matrix`], [`Vector`], and their structural errors are available in every
 //! build. The optional `linalg` feature enables `f64` zero and identity
-//! initialization, owned transpose, approximate comparison, and the
+//! initialization, owned transpose, approximate comparison, arithmetic, and the
 //! linear-algebra module.
 //!
 //! The [design manual](https://github.com/MatveyIvanov/calciria/blob/main/docs/src/overview.md)
@@ -16,8 +16,8 @@
 #![cfg_attr(
     not(feature = "linalg"),
     doc = r"
-Without `linalg`, numerical initializers, transpose, and approximate comparison
-are unavailable.
+Without `linalg`, numerical initializers, transpose, approximate comparison,
+and arithmetic are unavailable.
 Enable the feature to use the examples in the linear-algebra API reference.
 
 ```compile_fail,E0599
@@ -55,6 +55,36 @@ let compare = Matrix::<f64>::approx_eq;
 use calciria::Vector;
 let compare = Vector::<f64>::approx_eq;
 ```
+```compile_fail,E0599
+use calciria::Matrix;
+let _ = Matrix::<f64>::add;
+```
+
+```compile_fail,E0599
+use calciria::Matrix;
+let _ = Matrix::<f64>::sub;
+```
+
+```compile_fail,E0599
+use calciria::Matrix;
+let _ = Matrix::<f64>::scale;
+```
+
+```compile_fail,E0599
+use calciria::Vector;
+let _ = Vector::<f64>::add;
+```
+
+```compile_fail,E0599
+use calciria::Vector;
+let _ = Vector::<f64>::sub;
+```
+
+```compile_fail,E0599
+use calciria::Vector;
+let _ = Vector::<f64>::scale;
+```
+
 "
 )]
 

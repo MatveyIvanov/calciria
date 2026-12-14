@@ -5,6 +5,10 @@ use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_m
 use nalgebra::DVector;
 
 #[cfg(feature = "linalg")]
+#[path = "support/arithmetic.rs"]
+mod arithmetic;
+
+#[cfg(feature = "linalg")]
 #[path = "support/comparison.rs"]
 mod comparison;
 
@@ -64,6 +68,7 @@ criterion_group!(
     benches,
     indexed_scan,
     initializers::benchmarks,
-    comparison::benchmarks
+    comparison::benchmarks,
+    arithmetic::benchmarks
 );
 criterion_main!(benches);

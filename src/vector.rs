@@ -4,7 +4,7 @@ use crate::error::VectorAccessError;
 #[cfg(feature = "linalg")]
 use crate::{
     ComparisonTolerance, buffer, comparison,
-    error::{AllocationError, VectorComparisonError},
+    error::{AllocationError, VectorArithmeticError, VectorComparisonError},
 };
 
 /// An owning, fixed-length vector with zero-based indices.
@@ -175,6 +175,144 @@ impl<T> Vector<T> {
 
 #[cfg(feature = "linalg")]
 impl Vector<f64> {
+    /// Adds corresponding elements into a new owned result.
+    ///
+    /// Requires `linalg`. The result retains the input length. Inputs remain
+    /// unchanged on success and error. Each output uses ordinary `f64` arithmetic:
+    /// NaN and infinity are accepted, overflow may produce infinity, and signed
+    /// zeros follow the scalar operation. NaN payloads and signs are not guaranteed.
+    ///
+    /// Takes O(len) time and new element storage. Empty results take
+    /// constant time and need no element-storage allocation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VectorArithmeticError::LengthMismatch`] when input lengths differ,
+    /// before allocating output storage. Allocation failures return
+    /// [`VectorArithmeticError::Allocation`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::Vector;
+    ///
+    /// let left = Vector::from_vec(vec![1.0, 3.0]);
+    /// let right = Vector::from_vec(vec![2.0, 1.0]);
+    /// let output = left.add(&right)?;
+    /// assert_eq!(output, Vector::from_vec(vec![3.0, 4.0]));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// This operation is available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::Vector;
+    /// let value = Vector::from_vec(vec![1_i32]);
+    /// let output = value.add(&value);
+    /// ```
+    pub fn add(&self, other: &Self) -> Result<Self, VectorArithmeticError> {
+        self.zip_map(other, |left, right| left + right)
+    }
+
+    /// Subtracts corresponding elements of `other` from `self` into a new owned result.
+    ///
+    /// Requires `linalg`. The result retains the input length. Inputs remain
+    /// unchanged on success and error. Each output uses ordinary `f64` arithmetic:
+    /// NaN and infinity are accepted, overflow may produce infinity, and signed
+    /// zeros follow the scalar operation. NaN payloads and signs are not guaranteed.
+    ///
+    /// Takes O(len) time and new element storage. Empty results take
+    /// constant time and need no element-storage allocation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VectorArithmeticError::LengthMismatch`] when input lengths differ,
+    /// before allocating output storage. Allocation failures return
+    /// [`VectorArithmeticError::Allocation`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::Vector;
+    ///
+    /// let left = Vector::from_vec(vec![1.0, 3.0]);
+    /// let right = Vector::from_vec(vec![2.0, 1.0]);
+    /// let output = left.sub(&right)?;
+    /// assert_eq!(output, Vector::from_vec(vec![-1.0, 2.0]));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// This operation is available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::Vector;
+    /// let value = Vector::from_vec(vec![1_i32]);
+    /// let output = value.sub(&value);
+    /// ```
+    pub fn sub(&self, other: &Self) -> Result<Self, VectorArithmeticError> {
+        self.zip_map(other, |left, right| left - right)
+    }
+
+    /// Multiplies every element by `scalar` into a new owned result.
+    ///
+    /// Requires `linalg`. The result retains the input length. Inputs remain
+    /// unchanged on success and error. Each output uses ordinary `f64` arithmetic:
+    /// NaN and infinity are accepted, overflow may produce infinity, and signed
+    /// zeros follow the scalar operation. NaN payloads and signs are not guaranteed.
+    ///
+    /// Takes O(len) time and new element storage. Empty results take
+    /// constant time and need no element-storage allocation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AllocationError`] if creating the result buffer fails under
+    /// the fallible allocation contract.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::Vector;
+    ///
+    /// let left = Vector::from_vec(vec![1.0, 3.0]);
+    /// let output = left.scale(2.0)?;
+    /// assert_eq!(output, Vector::from_vec(vec![2.0, 6.0]));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// This operation is available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::Vector;
+    /// let value = Vector::from_vec(vec![1_i32]);
+    /// let output = value.scale(2.0);
+    /// ```
+    pub fn scale(&self, scalar: f64) -> Result<Self, AllocationError> {
+        let mut elements = buffer::try_with_capacity(self.elements.len())?;
+        elements.extend(self.elements.iter().map(|&value| value * scalar));
+        Ok(Self { elements })
+    }
+
+    fn zip_map(
+        &self,
+        other: &Self,
+        operation: impl Fn(f64, f64) -> f64,
+    ) -> Result<Self, VectorArithmeticError> {
+        if self.len() != other.len() {
+            return Err(VectorArithmeticError::LengthMismatch {
+                left_len: self.len(),
+                right_len: other.len(),
+            });
+        }
+        let mut elements = buffer::try_with_capacity(self.elements.len())?;
+        elements.extend(
+            self.elements
+                .iter()
+                .zip(&other.elements)
+                .map(|(&left, &right)| operation(left, right)),
+        );
+        Ok(Self { elements })
+    }
+
     /// Compares corresponding elements using explicit absolute and relative tolerances.
     ///
     /// Requires `linalg`. Every pair must satisfy the scalar rules documented on
@@ -505,5 +643,161 @@ mod comparison_tests {
         assert!(!left.approx_eq(&right, tolerance).unwrap());
         assert_eq!(left.elements, vec![1.0, 2.0, 3.0, 4.0]);
         assert_eq!(right.elements, vec![1.125, 2.125, 3.125, 9.0]);
+    }
+}
+
+#[cfg(all(test, feature = "linalg"))]
+mod arithmetic_tests {
+    use super::*;
+
+    fn values(elements: Vec<f64>) -> Vector {
+        Vector::from_vec(elements)
+    }
+
+    fn assert_elements(actual: &Vector, expected: &[f64]) {
+        assert_eq!(actual.elements.len(), expected.len());
+        for (index, (&actual, &expected)) in actual.elements.iter().zip(expected).enumerate() {
+            if expected.is_nan() {
+                assert!(actual.is_nan(), "element {index}");
+            } else {
+                assert_eq!(actual.to_bits(), expected.to_bits(), "element {index}");
+            }
+        }
+    }
+
+    #[test]
+    fn arithmetic_maps_each_coordinate_and_preserves_owned_inputs() {
+        let left = values(vec![-2.0, 3.0, 4.0, 0.0, 1.5, -0.5]);
+        let right = values(vec![5.0, 4.0, -4.0, -1.0, 0.5, 2.0]);
+        let mut sum = left.add(&right).unwrap();
+        let difference = left.sub(&right).unwrap();
+        let scaled = left.scale(2.0).unwrap();
+        assert_elements(&sum, &[3.0, 7.0, 0.0, -1.0, 2.0, 1.5]);
+        assert_elements(&difference, &[-7.0, -1.0, 8.0, 1.0, 1.0, -2.5]);
+        assert_elements(&scaled, &[-4.0, 6.0, 8.0, 0.0, 3.0, -1.0]);
+        for output in [&sum, &difference, &scaled] {
+            assert_eq!(output.len(), 6);
+        }
+        sum.elements[0] = 99.0;
+        assert_elements(&left, &[-2.0, 3.0, 4.0, 0.0, 1.5, -0.5]);
+        assert_elements(&right, &[5.0, 4.0, -4.0, -1.0, 0.5, 2.0]);
+        drop(left);
+        drop(right);
+        assert_eq!(sum.elements[0], 99.0);
+        assert_elements(&difference, &[-7.0, -1.0, 8.0, 1.0, 1.0, -2.5]);
+    }
+
+    #[test]
+    fn add_preserves_scalar_special_value_behavior() {
+        let left = values(vec![-0.0, 0.0, f64::INFINITY, f64::MAX, f64::NAN, 1.0]);
+        let right = values(vec![-0.0, -0.0, f64::NEG_INFINITY, f64::MAX, 1.0, -1.0]);
+        assert_elements(
+            &left.add(&right).unwrap(),
+            &[-0.0, 0.0, f64::NAN, f64::INFINITY, f64::NAN, 0.0],
+        );
+    }
+
+    #[test]
+    fn sub_preserves_scalar_special_value_behavior() {
+        let left = values(vec![-0.0, 0.0, f64::INFINITY, -f64::MAX, f64::NAN, 1.0]);
+        let right = values(vec![0.0, -0.0, f64::INFINITY, f64::MAX, 1.0, 1.0]);
+        assert_elements(
+            &left.sub(&right).unwrap(),
+            &[-0.0, 0.0, f64::NAN, f64::NEG_INFINITY, f64::NAN, 0.0],
+        );
+    }
+
+    #[test]
+    fn scale_evaluates_zero_and_nonfinite_scalars_without_shortcuts() {
+        let source = values(vec![
+            -0.0,
+            0.0,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NAN,
+            f64::MAX,
+        ]);
+        assert_elements(
+            &source.scale(-0.0).unwrap(),
+            &[0.0, -0.0, f64::NAN, f64::NAN, f64::NAN, -0.0],
+        );
+        assert_elements(&source.scale(f64::NAN).unwrap(), &[f64::NAN; 6]);
+        assert_elements(
+            &source.scale(f64::INFINITY).unwrap(),
+            &[
+                f64::NAN,
+                f64::NAN,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NAN,
+                f64::INFINITY,
+            ],
+        );
+        assert_elements(
+            &source.scale(2.0).unwrap(),
+            &[
+                -0.0,
+                0.0,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NAN,
+                f64::INFINITY,
+            ],
+        );
+    }
+
+    #[test]
+    fn scale_rounds_subnormal_ties_to_signed_zero() {
+        let minimum = f64::from_bits(1);
+        let source = values(vec![
+            minimum,
+            -minimum,
+            minimum * 2.0,
+            -minimum * 2.0,
+            0.0,
+            -0.0,
+        ]);
+        assert_elements(
+            &source.scale(0.5).unwrap(),
+            &[0.0, -0.0, minimum, -minimum, 0.0, -0.0],
+        );
+    }
+
+    #[test]
+    fn arithmetic_accepts_the_same_container_as_both_operands() {
+        let source = values(vec![1.0, -2.0, 3.0, -4.0, 5.0, -6.0]);
+        assert_elements(
+            &source.add(&source).unwrap(),
+            &[2.0, -4.0, 6.0, -8.0, 10.0, -12.0],
+        );
+        assert_elements(&source.sub(&source).unwrap(), &[0.0; 6]);
+    }
+
+    #[test]
+    fn arithmetic_rejects_different_lengths_before_comparing_values() {
+        for (left_len, right_len) in [(0, 1), (1, 0), (2, 3), (3, 2)] {
+            let left = Vector::from_vec(vec![f64::NAN; left_len]);
+            let right = Vector::from_vec(vec![f64::NAN; right_len]);
+            for result in [left.add(&right), left.sub(&right)] {
+                assert!(matches!(result, Err(VectorArithmeticError::LengthMismatch {
+                    left_len: a, right_len: b,
+                }) if (a,b) == (left_len,right_len)));
+            }
+            assert!(left.elements.iter().all(|value| value.is_nan()));
+            assert!(right.elements.iter().all(|value| value.is_nan()));
+        }
+    }
+
+    #[test]
+    fn arithmetic_preserves_empty_vectors() {
+        let empty = Vector::from_vec(Vec::new());
+        for output in [
+            empty.add(&empty).unwrap(),
+            empty.sub(&empty).unwrap(),
+            empty.scale(f64::NAN).unwrap(),
+        ] {
+            assert!(output.is_empty());
+            assert_eq!(output.elements.capacity(), 0);
+        }
     }
 }

@@ -6,6 +6,7 @@
 - [Container API contract](container-api.md)
 - [Initialization and transpose](initialization.md)
 - [Approximate comparison](comparison.md)
+- [Element-wise arithmetic](arithmetic.md)
 - [Rust style and API design](style-guide.md)
 - [Numerical contracts](numerics.md)
 - [Testing](testing.md)

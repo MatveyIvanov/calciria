@@ -596,6 +596,159 @@ impl fmt::Display for VectorComparisonError {
 #[cfg(feature = "linalg")]
 impl Error for VectorComparisonError {}
 
+/// A failure in checked addition or subtraction of `f64` matrix values.
+///
+/// Requires `linalg`. Left dimensions belong to the receiver; right dimensions
+/// belong to the other operand. A mismatch has no source error. An allocation
+/// failure exposes [`AllocationError`] as its source.
+///
+/// # Examples
+///
+/// Downstream matches need a wildcard arm for future variants.
+///
+/// ```
+/// use calciria::error::MatrixArithmeticError;
+///
+/// let error = MatrixArithmeticError::ShapeMismatch { left_rows: 2, left_cols: 3, right_rows: 3, right_cols: 2 };
+/// match error {
+///     MatrixArithmeticError::ShapeMismatch { .. } => {},
+///     MatrixArithmeticError::Allocation { source } => panic!("allocation failed: {source}"),
+///     _ => panic!("unexpected arithmetic error"),
+/// }
+/// ```
+///
+/// ```compile_fail,E0004
+/// use calciria::error::MatrixArithmeticError;
+///
+/// let error = MatrixArithmeticError::ShapeMismatch { left_rows: 2, left_cols: 3, right_rows: 3, right_cols: 2 };
+/// match error {
+///     MatrixArithmeticError::ShapeMismatch { .. } => {},
+///     MatrixArithmeticError::Allocation { source } => panic!("allocation failed: {source}"),
+/// }
+/// ```
+#[cfg(feature = "linalg")]
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum MatrixArithmeticError {
+    /// Both dimensions must agree.
+    ShapeMismatch {
+        left_rows: usize,
+        left_cols: usize,
+        right_rows: usize,
+        right_cols: usize,
+    },
+    /// The result buffer could not be created.
+    Allocation { source: AllocationError },
+}
+
+#[cfg(feature = "linalg")]
+impl fmt::Display for MatrixArithmeticError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ShapeMismatch {
+                left_rows,
+                left_cols,
+                right_rows,
+                right_cols,
+            } => write!(
+                formatter,
+                "cannot combine a {left_rows} x {left_cols} matrix with a {right_rows} x {right_cols} matrix"
+            ),
+            Self::Allocation { source } => write!(formatter, "matrix arithmetic failed: {source}"),
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl Error for MatrixArithmeticError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::ShapeMismatch { .. } => None,
+            Self::Allocation { source } => Some(source),
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl From<AllocationError> for MatrixArithmeticError {
+    fn from(source: AllocationError) -> Self {
+        Self::Allocation { source }
+    }
+}
+
+/// A failure in checked addition or subtraction of `f64` vector values.
+///
+/// Requires `linalg`. Left dimensions belong to the receiver; right dimensions
+/// belong to the other operand. A mismatch has no source error. An allocation
+/// failure exposes [`AllocationError`] as its source.
+///
+/// # Examples
+///
+/// Downstream matches need a wildcard arm for future variants.
+///
+/// ```
+/// use calciria::error::VectorArithmeticError;
+///
+/// let error = VectorArithmeticError::LengthMismatch { left_len: 2, right_len: 3 };
+/// match error {
+///     VectorArithmeticError::LengthMismatch { .. } => {},
+///     VectorArithmeticError::Allocation { source } => panic!("allocation failed: {source}"),
+///     _ => panic!("unexpected arithmetic error"),
+/// }
+/// ```
+///
+/// ```compile_fail,E0004
+/// use calciria::error::VectorArithmeticError;
+///
+/// let error = VectorArithmeticError::LengthMismatch { left_len: 2, right_len: 3 };
+/// match error {
+///     VectorArithmeticError::LengthMismatch { .. } => {},
+///     VectorArithmeticError::Allocation { source } => panic!("allocation failed: {source}"),
+/// }
+/// ```
+#[cfg(feature = "linalg")]
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum VectorArithmeticError {
+    /// Both lengths must agree.
+    LengthMismatch { left_len: usize, right_len: usize },
+    /// The result buffer could not be created.
+    Allocation { source: AllocationError },
+}
+
+#[cfg(feature = "linalg")]
+impl fmt::Display for VectorArithmeticError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::LengthMismatch {
+                left_len,
+                right_len,
+            } => write!(
+                formatter,
+                "cannot combine a vector of length {left_len} with a vector of length {right_len}"
+            ),
+            Self::Allocation { source } => write!(formatter, "vector arithmetic failed: {source}"),
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl Error for VectorArithmeticError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::LengthMismatch { .. } => None,
+            Self::Allocation { source } => Some(source),
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl From<AllocationError> for VectorArithmeticError {
+    fn from(source: AllocationError) -> Self {
+        Self::Allocation { source }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error;
@@ -818,5 +971,100 @@ mod comparison_tests {
         let message = error.to_string();
         assert!(message.contains("17"));
         assert!(message.contains("29"));
+    }
+}
+
+#[cfg(all(test, feature = "linalg"))]
+mod arithmetic_tests {
+    use std::error::Error;
+
+    use super::{AllocationError, MatrixArithmeticError, VectorArithmeticError};
+
+    #[test]
+    fn shape_errors_retain_dimensions_and_have_no_source() {
+        let matrix = MatrixArithmeticError::ShapeMismatch {
+            left_rows: 17,
+            left_cols: 19,
+            right_rows: 23,
+            right_cols: 29,
+        };
+        let vector = VectorArithmeticError::LengthMismatch {
+            left_len: 31,
+            right_len: 37,
+        };
+        for (error, fields) in [
+            (&matrix as &dyn Error, vec![17, 19, 23, 29]),
+            (&vector as &dyn Error, vec![31, 37]),
+        ] {
+            assert!(error.source().is_none());
+            let message = error.to_string();
+            for field in fields {
+                assert!(message.contains(&field.to_string()));
+            }
+        }
+    }
+
+    fn allocation_errors() -> [AllocationError; 2] {
+        [
+            AllocationError::BufferTooLarge {
+                element_count: 41,
+                element_size: 8,
+            },
+            AllocationError::ReservationFailed {
+                element_count: 43,
+                element_size: 8,
+                source: Vec::<u8>::new().try_reserve_exact(usize::MAX).unwrap_err(),
+            },
+        ]
+    }
+
+    fn assert_allocation_source(error: &dyn Error, expected_count: usize, expected_source: &str) {
+        let source = error.source().unwrap();
+        let allocation = source.downcast_ref::<AllocationError>().unwrap();
+        assert_eq!(source.to_string(), expected_source);
+        assert!(error.to_string().contains(expected_source));
+        match allocation {
+            AllocationError::BufferTooLarge {
+                element_count,
+                element_size,
+            } => {
+                assert_eq!((*element_count, *element_size), (expected_count, 8));
+                assert!(source.source().is_none());
+            }
+            AllocationError::ReservationFailed {
+                element_count,
+                element_size,
+                ..
+            } => {
+                assert_eq!((*element_count, *element_size), (expected_count, 8));
+                assert!(
+                    source
+                        .source()
+                        .unwrap()
+                        .downcast_ref::<std::collections::TryReserveError>()
+                        .is_some()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn matrix_arithmetic_errors_preserve_allocation_variants_and_sources() {
+        for (allocation, count) in allocation_errors().into_iter().zip([41, 43]) {
+            let message = allocation.to_string();
+            let error = MatrixArithmeticError::from(allocation);
+            assert!(matches!(error, MatrixArithmeticError::Allocation { .. }));
+            assert_allocation_source(&error, count, &message);
+        }
+    }
+
+    #[test]
+    fn vector_arithmetic_errors_preserve_allocation_variants_and_sources() {
+        for (allocation, count) in allocation_errors().into_iter().zip([41, 43]) {
+            let message = allocation.to_string();
+            let error = VectorArithmeticError::from(allocation);
+            assert!(matches!(error, VectorArithmeticError::Allocation { .. }));
+            assert_allocation_source(&error, count, &message);
+        }
     }
 }

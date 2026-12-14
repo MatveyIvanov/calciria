@@ -17,7 +17,8 @@ With `linalg`, `f64` containers also support zero initialization, identity
 matrices, and owned transpose with fallible output allocation. Their behavior
 is specified in [initialization and transpose](initialization.md). The feature
 also enables [approximate comparison](comparison.md) with validated explicit
-tolerances. Arithmetic, factorization, and solve remain under development.
+tolerances and [element-wise arithmetic](arithmetic.md). Dot products, norms,
+matrix products, factorization, and solve remain under development.
 
 ## Planned v0.1 capabilities
 

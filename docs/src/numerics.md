@@ -17,6 +17,9 @@ infinity. Numerical results must satisfy their documented error bounds across
 supported builds and targets. Bit-level reproducibility requires an explicit
 operation-specific guarantee. [Rust documentation for f64](https://doc.rust-lang.org/stable/std/primitive.f64.html)
 
+The [element-wise arithmetic contract](arithmetic.md) specifies `add`, `sub`,
+and `scale`, their shape checks, allocation errors, and scalar behavior.
+
 ## Equality
 
 Exact equality requires equal shapes or lengths and element-wise equality.
