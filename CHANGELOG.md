@@ -4,6 +4,12 @@
 
 ### Added
 
+- Element-wise `f64` approximate comparison for matrices and vectors under
+  `linalg`, using explicit validated `ComparisonTolerance` values and typed
+  tolerance and shape errors.
+- Numerical comparison fixtures, boundary and API restriction tests, and
+  full-scan and early-exit benchmarks against nalgebra.
+
 - `f64` zero vectors and matrices, identity matrices, and owned matrix transpose
   under `linalg`, with fallible allocation and typed initialization errors.
 - Exact initialization and transpose tests, feature-boundary compile-fail

@@ -23,14 +23,15 @@ Exact equality requires equal shapes or lengths and element-wise equality.
 For `f64`, positive and negative zero compare equal, and NaN compares
 unequal to every value, including itself.
 
-Approximate comparison takes explicit absolute and relative tolerances. Do not
-use a single global epsilon for all operations or input scales. The
-absolute tolerance covers comparisons near zero, and the relative tolerance
-accounts for the scale of finite values. An approximate comparison involving
-NaN is unequal. An infinity compares approximately equal only to an infinity
-of the same sign. The finite comparison formula, valid tolerances, their
-representation, and the result for mismatched shapes are tracked in
-[open decisions](open-decisions.md).
+Approximate comparison takes explicit absolute and relative tolerances in a
+validated `ComparisonTolerance`. Its symmetric finite rule is
+`abs(a - b) <= max(absolute, relative * max(abs(a), abs(b)))`, evaluated with
+the documented subtraction and normalized-division sequence. The absolute
+tolerance is finite and nonnegative; the relative tolerance is finite and in
+`[0, 1)`. NaN is never close; an infinity is close only to an infinity of the
+same sign. Shape mismatches return typed errors. See the
+[approximate comparison contract](comparison.md) for floating-point evaluation,
+empty shapes, and element-wise semantics.
 
 ## LU factorization and linear systems
 

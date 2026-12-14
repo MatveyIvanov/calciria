@@ -398,6 +398,204 @@ impl From<AllocationError> for MatrixInitializationError {
     }
 }
 
+/// An invalid argument to [`ComparisonTolerance::new`](crate::ComparisonTolerance::new).
+///
+/// Requires `linalg`. [`Error::source`] returns `None`. Variant fields retain
+/// the supplied values, including non-finite values.
+///
+/// # Examples
+///
+/// Downstream matches need a wildcard arm for future variants.
+///
+/// ```
+/// use calciria::ComparisonTolerance;
+/// use calciria::error::ToleranceError;
+///
+/// match ComparisonTolerance::new(0.0, 1.0).unwrap_err() {
+///     ToleranceError::InvalidAbsolute { value } => panic!("invalid absolute: {value}"),
+///     ToleranceError::InvalidRelative { value } => assert_eq!(value, 1.0),
+///     _ => panic!("unexpected tolerance error"),
+/// }
+/// ```
+///
+/// ```compile_fail,E0004
+/// use calciria::ComparisonTolerance;
+/// use calciria::error::ToleranceError;
+///
+/// match ComparisonTolerance::new(0.0, 1.0).unwrap_err() {
+///     ToleranceError::InvalidAbsolute { value } => panic!("invalid absolute: {value}"),
+///     ToleranceError::InvalidRelative { value } => assert_eq!(value, 1.0),
+/// }
+/// ```
+#[cfg(feature = "linalg")]
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum ToleranceError {
+    /// The absolute tolerance is negative or non-finite.
+    InvalidAbsolute {
+        /// The supplied absolute tolerance.
+        value: f64,
+    },
+    /// The relative tolerance is non-finite or outside `[0, 1)`.
+    InvalidRelative {
+        /// The supplied relative tolerance.
+        value: f64,
+    },
+}
+
+#[cfg(feature = "linalg")]
+impl fmt::Display for ToleranceError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidAbsolute { value } => write!(
+                formatter,
+                "absolute tolerance must be finite and nonnegative, but received {value}"
+            ),
+            Self::InvalidRelative { value } => write!(
+                formatter,
+                "relative tolerance must be finite and in [0, 1), but received {value}"
+            ),
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl Error for ToleranceError {}
+
+/// Incompatible shapes in [`Matrix::approx_eq`](crate::Matrix::approx_eq).
+///
+/// Requires `linalg`. [`Error::source`] returns `None`. Left dimensions belong
+/// to the method receiver, and right dimensions belong to the other operand.
+///
+/// # Examples
+///
+/// Downstream matches need a wildcard arm for future variants.
+///
+/// ```
+/// use calciria::error::MatrixComparisonError;
+///
+/// let error = MatrixComparisonError::ShapeMismatch {
+///     left_rows: 2, left_cols: 3, right_rows: 3, right_cols: 2,
+/// };
+/// match error {
+///     MatrixComparisonError::ShapeMismatch { left_rows, right_rows, .. } => {
+///         assert_eq!((left_rows, right_rows), (2, 3));
+///     }
+///     _ => panic!("unexpected matrix comparison error"),
+/// }
+/// ```
+///
+/// ```compile_fail,E0004
+/// use calciria::error::MatrixComparisonError;
+///
+/// let error = MatrixComparisonError::ShapeMismatch {
+///     left_rows: 2, left_cols: 3, right_rows: 3, right_cols: 2,
+/// };
+/// match error {
+///     MatrixComparisonError::ShapeMismatch { left_rows, right_rows, .. } => {
+///         assert_eq!((left_rows, right_rows), (2, 3));
+///     }
+/// }
+/// ```
+#[cfg(feature = "linalg")]
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum MatrixComparisonError {
+    /// The matrices differ in their row count, column count, or both.
+    ShapeMismatch {
+        /// The number of rows in the left operand.
+        left_rows: usize,
+        /// The number of columns in the left operand.
+        left_cols: usize,
+        /// The number of rows in the right operand.
+        right_rows: usize,
+        /// The number of columns in the right operand.
+        right_cols: usize,
+    },
+}
+
+#[cfg(feature = "linalg")]
+impl fmt::Display for MatrixComparisonError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ShapeMismatch {
+                left_rows,
+                left_cols,
+                right_rows,
+                right_cols,
+            } => write!(
+                formatter,
+                "cannot compare a {left_rows} x {left_cols} matrix with a {right_rows} x {right_cols} matrix"
+            ),
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl Error for MatrixComparisonError {}
+
+/// Incompatible lengths in [`Vector::approx_eq`](crate::Vector::approx_eq).
+///
+/// Requires `linalg`. [`Error::source`] returns `None`. The left length belongs
+/// to the method receiver, and the right length belongs to the other operand.
+///
+/// # Examples
+///
+/// Downstream matches need a wildcard arm for future variants.
+///
+/// ```
+/// use calciria::error::VectorComparisonError;
+///
+/// let error = VectorComparisonError::LengthMismatch { left_len: 2, right_len: 3 };
+/// match error {
+///     VectorComparisonError::LengthMismatch { left_len, right_len } => {
+///         assert_eq!((left_len, right_len), (2, 3));
+///     }
+///     _ => panic!("unexpected vector comparison error"),
+/// }
+/// ```
+///
+/// ```compile_fail,E0004
+/// use calciria::error::VectorComparisonError;
+///
+/// let error = VectorComparisonError::LengthMismatch { left_len: 2, right_len: 3 };
+/// match error {
+///     VectorComparisonError::LengthMismatch { left_len, right_len } => {
+///         assert_eq!((left_len, right_len), (2, 3));
+///     }
+/// }
+/// ```
+#[cfg(feature = "linalg")]
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum VectorComparisonError {
+    /// The vectors contain different numbers of elements.
+    LengthMismatch {
+        /// The number of elements in the left operand.
+        left_len: usize,
+        /// The number of elements in the right operand.
+        right_len: usize,
+    },
+}
+
+#[cfg(feature = "linalg")]
+impl fmt::Display for VectorComparisonError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::LengthMismatch {
+                left_len,
+                right_len,
+            } => write!(
+                formatter,
+                "cannot compare a vector of length {left_len} with a vector of length {right_len}"
+            ),
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl Error for VectorComparisonError {}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error;
@@ -557,5 +755,68 @@ mod allocation_tests {
                 .is_some()
         );
         assert!(wrapped.to_string().contains(&source.to_string()));
+    }
+}
+
+#[cfg(all(test, feature = "linalg"))]
+mod comparison_tests {
+    use std::error::Error;
+
+    use super::{MatrixComparisonError, ToleranceError, VectorComparisonError};
+
+    #[test]
+    fn tolerance_errors_describe_argument_and_value_without_source() {
+        for (error, argument, value) in [
+            (
+                ToleranceError::InvalidAbsolute { value: -17.5 },
+                "absolute",
+                "-17.5",
+            ),
+            (
+                ToleranceError::InvalidRelative { value: 1.25 },
+                "relative",
+                "1.25",
+            ),
+            (
+                ToleranceError::InvalidRelative { value: f64::NAN },
+                "relative",
+                "NaN",
+            ),
+        ] {
+            let error: &dyn Error = &error;
+            assert!(error.source().is_none());
+            let message = error.to_string();
+            assert!(message.contains(argument));
+            assert!(message.contains(value));
+        }
+    }
+
+    #[test]
+    fn matrix_comparison_error_has_both_shapes_and_no_source() {
+        let error = MatrixComparisonError::ShapeMismatch {
+            left_rows: 17,
+            left_cols: 19,
+            right_rows: 23,
+            right_cols: 29,
+        };
+        let error: &dyn Error = &error;
+        assert!(error.source().is_none());
+        let message = error.to_string();
+        for field in ["17", "19", "23", "29"] {
+            assert!(message.contains(field));
+        }
+    }
+
+    #[test]
+    fn vector_comparison_error_has_both_lengths_and_no_source() {
+        let error = VectorComparisonError::LengthMismatch {
+            left_len: 17,
+            right_len: 29,
+        };
+        let error: &dyn Error = &error;
+        assert!(error.source().is_none());
+        let message = error.to_string();
+        assert!(message.contains("17"));
+        assert!(message.contains("29"));
     }
 }

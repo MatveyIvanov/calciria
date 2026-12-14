@@ -74,7 +74,18 @@ every value converts exactly to binary64. These fixtures need zero error
 tolerance because the operation only rearranges exactly representable values.
 The checked-in Rust arrays can be used without Python or network access.
 
-Regenerate and check the fixture from the repository root with Python 3.7 or
+The comparison fixture starts from hexadecimal binary64 inputs and computes
+expected Boolean results with Python's exact `Fraction` arithmetic for the
+symmetric maximum formula. Original input and tolerance bits are emitted
+without conversion rounding. The selected cases avoid rounding-sensitive
+predicate boundaries; separate integration tests specify rounded subtraction
+and division, including `1 + 2^-54` and `2/3`. Both owning containers consume
+the same fixtures, with no numerical error allowance for a Boolean result.
+Tests also cover special values, shape precedence, same-shaped empty
+containers, local element scales, symmetry, nontransitivity, and exact
+power-of-two scaling in a bounded domain.
+
+Regenerate and check the fixtures from the repository root with Python 3.7 or
 newer; no Python packages are needed:
 
 ```sh

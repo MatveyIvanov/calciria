@@ -6,7 +6,8 @@
 //!
 //! [`Matrix`], [`Vector`], and their structural errors are available in every
 //! build. The optional `linalg` feature enables `f64` zero and identity
-//! initialization, owned transpose, and the linear-algebra module.
+//! initialization, owned transpose, approximate comparison, and the
+//! linear-algebra module.
 //!
 //! The [design manual](https://github.com/MatveyIvanov/calciria/blob/main/docs/src/overview.md)
 //! defines the planned scope, architecture, and numerical contracts.
@@ -15,7 +16,8 @@
 #![cfg_attr(
     not(feature = "linalg"),
     doc = r"
-Without `linalg`, numerical initializers and transpose are unavailable.
+Without `linalg`, numerical initializers, transpose, and approximate comparison
+are unavailable.
 Enable the feature to use the examples in the linear-algebra API reference.
 
 ```compile_fail,E0599
@@ -38,6 +40,21 @@ use calciria::Matrix;
 let matrix = Matrix::from_vec(1, 2, vec![3.0_f64, 7.0]).unwrap();
 let output = matrix.transpose();
 ```
+
+```compile_fail,E0432
+use calciria::ComparisonTolerance;
+```
+
+```compile_fail,E0599
+use calciria::Matrix;
+let matrix = Matrix::from_vec(1, 1, vec![1.0_f64]).unwrap();
+let compare = Matrix::<f64>::approx_eq;
+```
+
+```compile_fail,E0599
+use calciria::Vector;
+let compare = Vector::<f64>::approx_eq;
+```
 "
 )]
 
@@ -53,3 +70,10 @@ pub use vector::Vector;
 
 #[cfg(feature = "linalg")]
 pub mod linalg;
+
+#[cfg(feature = "linalg")]
+mod comparison;
+#[cfg(feature = "linalg")]
+mod tolerance;
+#[cfg(feature = "linalg")]
+pub use tolerance::ComparisonTolerance;
