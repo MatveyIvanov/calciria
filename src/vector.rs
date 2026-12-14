@@ -287,7 +287,7 @@ impl Vector<f64> {
     /// let output = value.scale(2.0);
     /// ```
     pub fn scale(&self, scalar: f64) -> Result<Self, AllocationError> {
-        let mut elements = buffer::try_with_capacity(self.elements.len())?;
+        let mut elements = buffer::with_capacity(self.elements.len())?;
         elements.extend(self.elements.iter().map(|&value| value * scalar));
         Ok(Self { elements })
     }
@@ -303,7 +303,7 @@ impl Vector<f64> {
                 right_len: other.len(),
             });
         }
-        let mut elements = buffer::try_with_capacity(self.elements.len())?;
+        let mut elements = buffer::with_capacity(self.elements.len())?;
         elements.extend(
             self.elements
                 .iter()
@@ -395,7 +395,7 @@ impl Vector<f64> {
     /// let vector = Vector::<i32>::zeros(3);
     /// ```
     pub fn zeros(len: usize) -> Result<Self, AllocationError> {
-        let mut elements = buffer::try_with_capacity(len)?;
+        let mut elements = buffer::with_capacity(len)?;
         elements.resize(len, 0.0);
         Ok(Self { elements })
     }

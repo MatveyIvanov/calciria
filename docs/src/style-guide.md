@@ -20,6 +20,10 @@ A method that mutates a validated value must preserve its invariant, validate th
 
 Return `Result` for checked access and expected operational failures. Keep infallible operations direct. Indexing and indexed assignment panic on out-of-bounds access. Group public error enums by API domain, give them useful structured data, mark them `#[non_exhaustive]`, and implement `Debug`, `Display`, and `std::error::Error`. [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/checklist.html)
 
+For project-defined functions and methods, do not add `try_` solely because
+an operation returns `Result`. Use `try_` when it distinguishes actual
+alternatives with different failure behavior.
+
 Make ownership and mutation visible through signatures and names. The v0.1 checked arithmetic methods and transpose return new owned results and preserve their inputs on success and error. Document copying, allocation, and buffer reuse where they affect the caller. Use the usual `as_`, `to_`, and `into_` naming conventions for conversions.
 
 Apply `#![forbid(unsafe_code)]` to the library. Revisit this rule through an ADR only with a measured benefit, a defensible safety argument, and targeted checks.

@@ -366,7 +366,7 @@ impl Matrix<f64> {
     /// let output = value.scale(2.0);
     /// ```
     pub fn scale(&self, scalar: f64) -> Result<Self, AllocationError> {
-        let mut elements = buffer::try_with_capacity(self.elements.len())?;
+        let mut elements = buffer::with_capacity(self.elements.len())?;
         elements.extend(self.elements.iter().map(|&value| value * scalar));
         Ok(Self {
             rows: self.rows,
@@ -388,7 +388,7 @@ impl Matrix<f64> {
                 right_cols: other.cols,
             });
         }
-        let mut elements = buffer::try_with_capacity(self.elements.len())?;
+        let mut elements = buffer::with_capacity(self.elements.len())?;
         elements.extend(
             self.elements
                 .iter()
@@ -484,7 +484,7 @@ impl Matrix<f64> {
         let count = rows
             .checked_mul(cols)
             .ok_or(MatrixInitializationError::SizeOverflow { rows, cols })?;
-        let mut elements = buffer::try_with_capacity(count)?;
+        let mut elements = buffer::with_capacity(count)?;
         elements.resize(count, 0.0);
         Ok(Self {
             rows,
@@ -562,7 +562,7 @@ impl Matrix<f64> {
     /// let output = matrix.transpose();
     /// ```
     pub fn transpose(&self) -> Result<Self, AllocationError> {
-        let mut elements = buffer::try_with_capacity(self.elements.len())?;
+        let mut elements = buffer::with_capacity(self.elements.len())?;
         // An empty matrix can have a nonzero dimension as large as usize::MAX.
         if !self.is_empty() {
             for col in 0..self.cols {
