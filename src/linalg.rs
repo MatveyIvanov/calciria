@@ -16,5 +16,9 @@
 //!   [`Matrix::scale`](crate::Matrix::scale) create element-wise arithmetic results.
 //!   [`Vector`](crate::Vector) provides the same methods for vectors.
 //!
+//! - [`Vector::dot`](crate::Vector::dot) computes a compensated dot product.
+//! - [`Vector::norm_l2`](crate::Vector::norm_l2) computes a scaled Euclidean norm.
+//!   Both reductions preserve their inputs and allocate no storage.
+//!
 //! Numerical output buffers use fallible reservation and report failures through
 //! typed errors. Transpose preserves the source and accepts all `f64` values.

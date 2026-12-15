@@ -74,9 +74,10 @@ queries return their values directly. Indexing and indexed assignment have a
 documented out-of-bounds panic.
 
 Expose arithmetic exclusively through named checked methods in v0.1; do not
-implement arithmetic operator overloads. Arithmetic and transpose preserve
-their inputs on success and error and return new owned results. Matrix-vector
-multiplication returns a vector. Methods that later write into existing
+implement arithmetic operator overloads. Container-valued arithmetic and
+transpose preserve their inputs on success and error and return new owned
+results. Matrix-vector multiplication returns a vector. Vector reductions
+borrow their inputs and return scalar values without allocation. Methods that later write into existing
 buffers must make that behavior explicit in their API.
 
 Public errors are enums grouped by meaningful API domains, carry useful data,

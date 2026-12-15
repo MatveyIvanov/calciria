@@ -139,6 +139,48 @@ allocation policy; borrowed scalar multiplication clones into owned storage
 before multiplying, and that copy remains inside its measured public call.
 The [arithmetic contract](arithmetic.md) defines Calciria's behavior.
 
+### Dot product and Euclidean norm
+
+`benches/support/reductions.rs` uses lengths 16, 1,024, and 65,536. Each
+measurement executes the full public scalar reduction, without allocation.
+Inputs, independent reference checks, and any observations of other
+implementations are prepared outside timing. Both libraries use Criterion's
+`iter` loop with inputs passed through `black_box`.
+
+The common-domain cases compare Calciria with nalgebra:
+
+| Case | Input formula | Analytical reference |
+| --- | --- | --- |
+| Positive dot | `k = i % 16`, `a_i = (k+1)/8`, `b_i = (k+2)/4` | `51n/16` |
+| Signed dot | `a_i = (2k-15)/8`, `b_i = (k+1)/4` | `85n/64` |
+| Constant norm | Every element `0.5` | `sqrt(n)/2` |
+| Varied norm | Repeat `[1/8, -1/4, 1/4, -1/2]` | `5sqrt(n)/16` |
+
+All these references and outputs are exactly representable at the selected
+lengths and are checked with zero tolerance. Calciria performs compensated
+accumulation for `dot` and running-scale accumulation for `norm_l2`. The
+pinned nalgebra implementation uses multiple uncompensated dot accumulators
+and computes its norm as the square root of the squared norm. Timings on this
+shared accuracy domain therefore still include different numerical safeguards.
+[nalgebra 0.33.3 dot source](https://github.com/dimforge/nalgebra/blob/v0.33.3/src/base/blas.rs),
+[nalgebra 0.33.3 norm source](https://github.com/dimforge/nalgebra/blob/v0.33.3/src/base/norm.rs)
+
+Additional Calciria-only measurements cover cancellation and extreme scales.
+The cancellation input repeats `[2^54, 1, -2^54, 0]` against ones, with exact
+result `n/4`. Constant huge (`H = 2^600`) and tiny (`T = 2^-600`) norm inputs
+have exact representable references `H * sqrt(n)` and `T * sqrt(n)` at the
+selected lengths. A mixed norm alternates `H` and `-T`; its reference is
+`H * sqrt(n/2)`. Tiny components change this norm by less than `2^-2400`
+relatively, so the check allows `2 * f64::EPSILON` in
+`abs(actual / reference - 1)` for root/reference and metric rounding.
+
+The harness prints untimed nalgebra observations for these difficult inputs.
+They are not paired speed comparisons: an implementation that loses a small
+contribution or returns infinity or zero instead of a representable finite
+norm is doing numerically different work. The
+[reduction contract](vector-reductions.md) specifies Calciria's guarantees and
+limits.
+
 ## Running and retaining measurements
 
 Build and run the correctness checks for the benchmark workloads without
@@ -151,7 +193,7 @@ cargo bench --locked --features linalg --bench containers -- --test
 
 The minimal configuration runs six indexed-scan cases. Enabling `linalg` adds
 26 initialization and transpose cases, 56 approximate-comparison cases, and
-42 arithmetic cases (130 cases in total).
+42 arithmetic cases, and 36 vector-reduction cases (166 cases in total).
 Both configurations run in the
 existing compiler/platform CI matrix, including
 the MSRV. Regular CI does not collect timing measurements or gate on elapsed

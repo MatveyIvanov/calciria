@@ -749,6 +749,63 @@ impl From<AllocationError> for VectorArithmeticError {
     }
 }
 
+/// Incompatible lengths in [`Vector::dot`](crate::Vector::dot).
+///
+/// Requires `linalg`. The left length belongs to the method receiver, and the
+/// right length belongs to the other operand. [`Error::source`] returns `None`.
+///
+/// # Examples
+///
+/// Downstream matches need a wildcard arm for future variants.
+///
+/// ```
+/// use calciria::error::VectorDotProductError;
+///
+/// let error = VectorDotProductError::LengthMismatch { left_len: 2, right_len: 3 };
+/// match error {
+///     VectorDotProductError::LengthMismatch { left_len, right_len } => {
+///         assert_eq!((left_len, right_len), (2, 3));
+///     }
+///     _ => panic!("unexpected dot product error"),
+/// }
+/// ```
+///
+/// ```compile_fail,E0004
+/// use calciria::error::VectorDotProductError;
+///
+/// let error = VectorDotProductError::LengthMismatch { left_len: 2, right_len: 3 };
+/// match error {
+///     VectorDotProductError::LengthMismatch { left_len, right_len } => {
+///         assert_eq!((left_len, right_len), (2, 3));
+///     }
+/// }
+/// ```
+#[cfg(feature = "linalg")]
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum VectorDotProductError {
+    /// The vectors contain different numbers of elements.
+    LengthMismatch { left_len: usize, right_len: usize },
+}
+
+#[cfg(feature = "linalg")]
+impl fmt::Display for VectorDotProductError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::LengthMismatch {
+                left_len,
+                right_len,
+            } => write!(
+                formatter,
+                "cannot take the dot product of vectors with lengths {left_len} and {right_len}"
+            ),
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl Error for VectorDotProductError {}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error;
@@ -1066,5 +1123,32 @@ mod arithmetic_tests {
             assert!(matches!(error, VectorArithmeticError::Allocation { .. }));
             assert_allocation_source(&error, count, &message);
         }
+    }
+}
+
+#[cfg(all(test, feature = "linalg"))]
+mod dot_product_tests {
+    use std::error::Error;
+
+    use super::VectorDotProductError;
+
+    #[test]
+    fn dot_product_error_retains_lengths_and_has_no_source() {
+        let error = VectorDotProductError::LengthMismatch {
+            left_len: 17,
+            right_len: 29,
+        };
+        assert!(matches!(
+            error,
+            VectorDotProductError::LengthMismatch {
+                left_len: 17,
+                right_len: 29
+            }
+        ));
+        let error: &dyn Error = &error;
+        assert!(error.source().is_none());
+        let message = error.to_string();
+        assert!(message.contains("17"));
+        assert!(message.contains("29"));
     }
 }
