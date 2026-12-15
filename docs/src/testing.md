@@ -85,6 +85,15 @@ Tests also cover special values, shape precedence, same-shaped empty
 containers, local element scales, symmetry, nontransitivity, and exact
 power-of-two scaling in a bounded domain.
 
+Arithmetic fixtures use hexadecimal binary64 inputs and compute sums,
+differences, and scalar products with exact `Fraction` arithmetic. Expected
+finite results are rounded once to binary64 with round-to-nearest, ties-to-even,
+and emitted as bits. The same six-element arrays represent rectangular matrices
+and vectors. Cases include exact dyadics, rounding ties, cancellation, large
+magnitudes, and subnormals. Signed-zero operands and non-finite arithmetic are
+covered separately. Required numerical assertions use these independent
+references, without calling production arithmetic or approximate comparison.
+
 Regenerate and check the fixtures from the repository root with Python 3.7 or
 newer; no Python packages are needed:
 

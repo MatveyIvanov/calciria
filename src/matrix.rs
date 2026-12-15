@@ -4,7 +4,9 @@ use crate::error::{MatrixAccessError, MatrixConstructionError};
 #[cfg(feature = "linalg")]
 use crate::{
     ComparisonTolerance, buffer, comparison,
-    error::{AllocationError, MatrixComparisonError, MatrixInitializationError},
+    error::{
+        AllocationError, MatrixArithmeticError, MatrixComparisonError, MatrixInitializationError,
+    },
 };
 
 /// An owning matrix with fixed dimensions and zero-based coordinates.
@@ -252,6 +254,154 @@ impl<T> Matrix<T> {
 
 #[cfg(feature = "linalg")]
 impl Matrix<f64> {
+    /// Adds corresponding elements into a new owned result.
+    ///
+    /// Requires `linalg`. The result retains the input dimensions. Inputs remain
+    /// unchanged on success and error. Each output uses ordinary `f64` arithmetic:
+    /// NaN and infinity are accepted, overflow may produce infinity, and signed
+    /// zeros follow the scalar operation. NaN payloads and signs are not guaranteed.
+    ///
+    /// Takes O(rows * cols) time and new element storage. Empty results take
+    /// constant time and need no element-storage allocation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MatrixArithmeticError::ShapeMismatch`] when input dimensions differ,
+    /// before allocating output storage. Allocation failures return
+    /// [`MatrixArithmeticError::Allocation`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::Matrix;
+    ///
+    /// let left = Matrix::from_vec(1, 2, vec![1.0, 3.0])?;
+    /// let right = Matrix::from_vec(1, 2, vec![2.0, 1.0])?;
+    /// let output = left.add(&right)?;
+    /// assert_eq!(output, Matrix::from_vec(1, 2, vec![3.0, 4.0])?);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// This operation is available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::Matrix;
+    /// let value = Matrix::from_vec(1, 1, vec![1_i32]).unwrap();
+    /// let output = value.add(&value);
+    /// ```
+    pub fn add(&self, other: &Self) -> Result<Self, MatrixArithmeticError> {
+        self.zip_map(other, |left, right| left + right)
+    }
+
+    /// Subtracts corresponding elements of `other` from `self` into a new owned result.
+    ///
+    /// Requires `linalg`. The result retains the input dimensions. Inputs remain
+    /// unchanged on success and error. Each output uses ordinary `f64` arithmetic:
+    /// NaN and infinity are accepted, overflow may produce infinity, and signed
+    /// zeros follow the scalar operation. NaN payloads and signs are not guaranteed.
+    ///
+    /// Takes O(rows * cols) time and new element storage. Empty results take
+    /// constant time and need no element-storage allocation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MatrixArithmeticError::ShapeMismatch`] when input dimensions differ,
+    /// before allocating output storage. Allocation failures return
+    /// [`MatrixArithmeticError::Allocation`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::Matrix;
+    ///
+    /// let left = Matrix::from_vec(1, 2, vec![1.0, 3.0])?;
+    /// let right = Matrix::from_vec(1, 2, vec![2.0, 1.0])?;
+    /// let output = left.sub(&right)?;
+    /// assert_eq!(output, Matrix::from_vec(1, 2, vec![-1.0, 2.0])?);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// This operation is available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::Matrix;
+    /// let value = Matrix::from_vec(1, 1, vec![1_i32]).unwrap();
+    /// let output = value.sub(&value);
+    /// ```
+    pub fn sub(&self, other: &Self) -> Result<Self, MatrixArithmeticError> {
+        self.zip_map(other, |left, right| left - right)
+    }
+
+    /// Multiplies every element by `scalar` into a new owned result.
+    ///
+    /// Requires `linalg`. The result retains the input dimensions. Inputs remain
+    /// unchanged on success and error. Each output uses ordinary `f64` arithmetic:
+    /// NaN and infinity are accepted, overflow may produce infinity, and signed
+    /// zeros follow the scalar operation. NaN payloads and signs are not guaranteed.
+    ///
+    /// Takes O(rows * cols) time and new element storage. Empty results take
+    /// constant time and need no element-storage allocation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AllocationError`] if creating the result buffer fails under
+    /// the fallible allocation contract.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::Matrix;
+    ///
+    /// let left = Matrix::from_vec(1, 2, vec![1.0, 3.0])?;
+    /// let output = left.scale(2.0)?;
+    /// assert_eq!(output, Matrix::from_vec(1, 2, vec![2.0, 6.0])?);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// This operation is available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::Matrix;
+    /// let value = Matrix::from_vec(1, 1, vec![1_i32]).unwrap();
+    /// let output = value.scale(2.0);
+    /// ```
+    pub fn scale(&self, scalar: f64) -> Result<Self, AllocationError> {
+        let mut elements = buffer::with_capacity(self.elements.len())?;
+        elements.extend(self.elements.iter().map(|&value| value * scalar));
+        Ok(Self {
+            rows: self.rows,
+            cols: self.cols,
+            elements,
+        })
+    }
+
+    fn zip_map(
+        &self,
+        other: &Self,
+        operation: impl Fn(f64, f64) -> f64,
+    ) -> Result<Self, MatrixArithmeticError> {
+        if self.rows != other.rows || self.cols != other.cols {
+            return Err(MatrixArithmeticError::ShapeMismatch {
+                left_rows: self.rows,
+                left_cols: self.cols,
+                right_rows: other.rows,
+                right_cols: other.cols,
+            });
+        }
+        let mut elements = buffer::with_capacity(self.elements.len())?;
+        elements.extend(
+            self.elements
+                .iter()
+                .zip(&other.elements)
+                .map(|(&left, &right)| operation(left, right)),
+        );
+        Ok(Self {
+            rows: self.rows,
+            cols: self.cols,
+            elements,
+        })
+    }
+
     /// Compares corresponding elements using explicit absolute and relative tolerances.
     ///
     /// Requires `linalg`. Every pair must satisfy the scalar rules documented on
@@ -334,7 +484,7 @@ impl Matrix<f64> {
         let count = rows
             .checked_mul(cols)
             .ok_or(MatrixInitializationError::SizeOverflow { rows, cols })?;
-        let mut elements = buffer::try_with_capacity(count)?;
+        let mut elements = buffer::with_capacity(count)?;
         elements.resize(count, 0.0);
         Ok(Self {
             rows,
@@ -412,7 +562,7 @@ impl Matrix<f64> {
     /// let output = matrix.transpose();
     /// ```
     pub fn transpose(&self) -> Result<Self, AllocationError> {
-        let mut elements = buffer::try_with_capacity(self.elements.len())?;
+        let mut elements = buffer::with_capacity(self.elements.len())?;
         // An empty matrix can have a nonzero dimension as large as usize::MAX.
         if !self.is_empty() {
             for col in 0..self.cols {
@@ -855,5 +1005,177 @@ mod comparison_tests {
         assert!(!left.approx_eq(&right, tolerance).unwrap());
         assert_eq!(left.elements, vec![1.0, 2.0, 3.0, 4.0]);
         assert_eq!(right.elements, vec![1.125, 2.125, 3.125, 9.0]);
+    }
+}
+
+#[cfg(all(test, feature = "linalg"))]
+mod arithmetic_tests {
+    use super::*;
+
+    fn values(elements: Vec<f64>) -> Matrix {
+        Matrix::from_vec(2, 3, elements).unwrap()
+    }
+
+    fn assert_elements(actual: &Matrix, expected: &[f64]) {
+        assert_eq!(actual.elements.len(), expected.len());
+        for (index, (&actual, &expected)) in actual.elements.iter().zip(expected).enumerate() {
+            if expected.is_nan() {
+                assert!(actual.is_nan(), "element {index}");
+            } else {
+                assert_eq!(actual.to_bits(), expected.to_bits(), "element {index}");
+            }
+        }
+    }
+
+    #[test]
+    fn arithmetic_maps_each_coordinate_and_preserves_owned_inputs() {
+        let left = values(vec![-2.0, 3.0, 4.0, 0.0, 1.5, -0.5]);
+        let right = values(vec![5.0, 4.0, -4.0, -1.0, 0.5, 2.0]);
+        let mut sum = left.add(&right).unwrap();
+        let difference = left.sub(&right).unwrap();
+        let scaled = left.scale(2.0).unwrap();
+        assert_elements(&sum, &[3.0, 7.0, 0.0, -1.0, 2.0, 1.5]);
+        assert_elements(&difference, &[-7.0, -1.0, 8.0, 1.0, 1.0, -2.5]);
+        assert_elements(&scaled, &[-4.0, 6.0, 8.0, 0.0, 3.0, -1.0]);
+        for output in [&sum, &difference, &scaled] {
+            assert_eq!((output.rows, output.cols), (2, 3));
+        }
+        sum.elements[0] = 99.0;
+        assert_elements(&left, &[-2.0, 3.0, 4.0, 0.0, 1.5, -0.5]);
+        assert_elements(&right, &[5.0, 4.0, -4.0, -1.0, 0.5, 2.0]);
+        drop(left);
+        drop(right);
+        assert_eq!(sum.elements[0], 99.0);
+        assert_elements(&difference, &[-7.0, -1.0, 8.0, 1.0, 1.0, -2.5]);
+    }
+
+    #[test]
+    fn add_preserves_scalar_special_value_behavior() {
+        let left = values(vec![-0.0, 0.0, f64::INFINITY, f64::MAX, f64::NAN, 1.0]);
+        let right = values(vec![-0.0, -0.0, f64::NEG_INFINITY, f64::MAX, 1.0, -1.0]);
+        assert_elements(
+            &left.add(&right).unwrap(),
+            &[-0.0, 0.0, f64::NAN, f64::INFINITY, f64::NAN, 0.0],
+        );
+    }
+
+    #[test]
+    fn sub_preserves_scalar_special_value_behavior() {
+        let left = values(vec![-0.0, 0.0, f64::INFINITY, -f64::MAX, f64::NAN, 1.0]);
+        let right = values(vec![0.0, -0.0, f64::INFINITY, f64::MAX, 1.0, 1.0]);
+        assert_elements(
+            &left.sub(&right).unwrap(),
+            &[-0.0, 0.0, f64::NAN, f64::NEG_INFINITY, f64::NAN, 0.0],
+        );
+    }
+
+    #[test]
+    fn scale_evaluates_zero_and_nonfinite_scalars_without_shortcuts() {
+        let source = values(vec![
+            -0.0,
+            0.0,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NAN,
+            f64::MAX,
+        ]);
+        assert_elements(
+            &source.scale(-0.0).unwrap(),
+            &[0.0, -0.0, f64::NAN, f64::NAN, f64::NAN, -0.0],
+        );
+        assert_elements(&source.scale(f64::NAN).unwrap(), &[f64::NAN; 6]);
+        assert_elements(
+            &source.scale(f64::INFINITY).unwrap(),
+            &[
+                f64::NAN,
+                f64::NAN,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NAN,
+                f64::INFINITY,
+            ],
+        );
+        assert_elements(
+            &source.scale(2.0).unwrap(),
+            &[
+                -0.0,
+                0.0,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NAN,
+                f64::INFINITY,
+            ],
+        );
+    }
+
+    #[test]
+    fn scale_rounds_subnormal_ties_to_signed_zero() {
+        let minimum = f64::from_bits(1);
+        let source = values(vec![
+            minimum,
+            -minimum,
+            minimum * 2.0,
+            -minimum * 2.0,
+            0.0,
+            -0.0,
+        ]);
+        assert_elements(
+            &source.scale(0.5).unwrap(),
+            &[0.0, -0.0, minimum, -minimum, 0.0, -0.0],
+        );
+    }
+
+    #[test]
+    fn arithmetic_accepts_the_same_container_as_both_operands() {
+        let source = values(vec![1.0, -2.0, 3.0, -4.0, 5.0, -6.0]);
+        assert_elements(
+            &source.add(&source).unwrap(),
+            &[2.0, -4.0, 6.0, -8.0, 10.0, -12.0],
+        );
+        assert_elements(&source.sub(&source).unwrap(), &[0.0; 6]);
+    }
+
+    #[test]
+    fn arithmetic_rejects_mismatches_on_either_axis() {
+        for (left_rows, left_cols, right_rows, right_cols) in [
+            (0, 3, 0, 4),
+            (3, 0, 4, 0),
+            (1, 2, 1, 3),
+            (2, 1, 3, 1),
+            (2, 3, 3, 2),
+        ] {
+            let left =
+                Matrix::from_vec(left_rows, left_cols, vec![f64::NAN; left_rows * left_cols])
+                    .unwrap();
+            let right = Matrix::from_vec(
+                right_rows,
+                right_cols,
+                vec![f64::NAN; right_rows * right_cols],
+            )
+            .unwrap();
+            for result in [left.add(&right), left.sub(&right)] {
+                assert!(matches!(result, Err(MatrixArithmeticError::ShapeMismatch {
+                    left_rows: a, left_cols: b, right_rows: c, right_cols: d,
+                }) if (a,b,c,d) == (left_rows,left_cols,right_rows,right_cols)));
+            }
+            assert!(left.elements.iter().all(|value| value.is_nan()));
+            assert!(right.elements.iter().all(|value| value.is_nan()));
+        }
+    }
+
+    #[test]
+    fn arithmetic_preserves_every_empty_shape() {
+        for (rows, cols) in [(0, 0), (0, 3), (3, 0), (0, usize::MAX), (usize::MAX, 0)] {
+            let empty = Matrix::from_vec(rows, cols, Vec::new()).unwrap();
+            for output in [
+                empty.add(&empty).unwrap(),
+                empty.sub(&empty).unwrap(),
+                empty.scale(f64::NAN).unwrap(),
+            ] {
+                assert_eq!((output.rows, output.cols), (rows, cols));
+                assert!(output.elements.is_empty());
+                assert_eq!(output.elements.capacity(), 0);
+            }
+        }
     }
 }

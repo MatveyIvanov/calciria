@@ -122,6 +122,23 @@ boundaries. The benchmark inputs use normal finite values comfortably
 separated from those boundaries, with independently known expected results.
 See the [comparison contract](comparison.md) for Calciria's evaluation order.
 
+### Element-wise arithmetic
+
+Arithmetic benchmarks use vector lengths 16, 1,024, and 65,536, and matrix
+shapes `32 x 32`, `256 x 256`, `32 x 256`, and `256 x 32`. For logical flat
+index `i`, let `k = i % 64`: the left value is `(2k - 63)/16`, the right value
+is `(3k + 1)/8`, and the scale factor is `-1.5`. Independent exact expectations
+for addition, subtraction, and scaling are `(8k - 61)/16`, `(-4k - 65)/16`, and
+`(189 - 6k)/32`. Checks inspect every logical coordinate and verify unchanged
+inputs. Construction, layout conversion, and validation are outside timing.
+Both libraries use batches of 16 and return owned outputs whose destruction
+occurs outside timing.
+
+Calciria includes fallible allocation and shape checks. nalgebra uses its
+allocation policy; borrowed scalar multiplication clones into owned storage
+before multiplying, and that copy remains inside its measured public call.
+The [arithmetic contract](arithmetic.md) defines Calciria's behavior.
+
 ## Running and retaining measurements
 
 Build and run the correctness checks for the benchmark workloads without
@@ -133,7 +150,8 @@ cargo bench --locked --features linalg --bench containers -- --test
 ```
 
 The minimal configuration runs six indexed-scan cases. Enabling `linalg` adds
-26 initialization and transpose cases and 56 approximate-comparison cases.
+26 initialization and transpose cases, 56 approximate-comparison cases, and
+42 arithmetic cases (130 cases in total).
 Both configurations run in the
 existing compiler/platform CI matrix, including
 the MSRV. Regular CI does not collect timing measurements or gate on elapsed

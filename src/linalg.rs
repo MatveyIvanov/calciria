@@ -12,5 +12,9 @@
 //!   [`Vector::approx_eq`](crate::Vector::approx_eq) compare elements with a checked
 //!   [`ComparisonTolerance`](crate::ComparisonTolerance), without allocation.
 //!
+//! - [`Matrix::add`](crate::Matrix::add), [`Matrix::sub`](crate::Matrix::sub), and
+//!   [`Matrix::scale`](crate::Matrix::scale) create element-wise arithmetic results.
+//!   [`Vector`](crate::Vector) provides the same methods for vectors.
+//!
 //! Numerical output buffers use fallible reservation and report failures through
 //! typed errors. Transpose preserves the source and accepts all `f64` values.

@@ -16,6 +16,8 @@ The [initialization and transpose contract](initialization.md) specifies those
 methods, their error types, validation order, and exact reference checks.
 The [approximate comparison contract](comparison.md) specifies tolerances,
 floating-point evaluation, shape checks, and comparison errors.
+The [arithmetic contract](arithmetic.md) specifies element-wise addition,
+subtraction, scaling, and their domain-specific errors.
 The remaining decisions below belong to numerical operations and release
 tooling.
 

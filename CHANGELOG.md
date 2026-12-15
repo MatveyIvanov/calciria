@@ -4,6 +4,12 @@
 
 ### Added
 
+- Allocating `f64` addition, subtraction, and scalar multiplication for matrices
+  and vectors under `linalg`, preserving inputs and reporting typed shape and
+  allocation errors.
+- Independent arithmetic reference fixtures, special-value and API tests, and
+  allocation-inclusive benchmarks against nalgebra.
+
 - Element-wise `f64` approximate comparison for matrices and vectors under
   `linalg`, using explicit validated `ComparisonTolerance` values and typed
   tolerance and shape errors.
