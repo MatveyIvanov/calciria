@@ -19,7 +19,8 @@ floating-point evaluation, shape checks, and comparison errors.
 The [arithmetic contract](arithmetic.md) specifies element-wise addition,
 subtraction, scaling, and their domain-specific errors.
 The [vector reduction contract](vector-reductions.md) specifies dot-product
-accumulation, Euclidean-norm scaling, exceptional values, and accuracy limits.
+accumulation, Euclidean-norm scaling, explicit algorithm selection, exceptional
+values, and accuracy limits.
 The remaining decisions below belong to numerical operations and release
 tooling.
 

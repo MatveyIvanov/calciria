@@ -19,6 +19,10 @@
 //! - [`Vector::dot`](crate::Vector::dot) computes a compensated dot product.
 //! - [`Vector::norm_l2`](crate::Vector::norm_l2) computes a scaled Euclidean norm.
 //!   Both reductions preserve their inputs and allocate no storage.
+//!   [`Vector::dot_using`](crate::Vector::dot_using) selects a
+//!   [`DotAccumulation`](crate::DotAccumulation), and
+//!   [`Vector::norm_l2_using`](crate::Vector::norm_l2_using) selects a
+//!   [`NormAlgorithm`](crate::NormAlgorithm).
 //!
 //! Numerical output buffers use fallible reservation and report failures through
 //! typed errors. Transpose preserves the source and accepts all `f64` values.

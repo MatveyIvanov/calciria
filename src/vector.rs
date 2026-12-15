@@ -3,7 +3,7 @@ use std::ops::{Index, IndexMut};
 use crate::error::VectorAccessError;
 #[cfg(feature = "linalg")]
 use crate::{
-    ComparisonTolerance, buffer, comparison,
+    ComparisonTolerance, DotAccumulation, NormAlgorithm, buffer, comparison,
     error::{AllocationError, VectorArithmeticError, VectorComparisonError, VectorDotProductError},
 };
 
@@ -177,6 +177,9 @@ impl<T> Vector<T> {
 impl Vector<f64> {
     /// Computes the dot product in logical index order without allocating storage.
     ///
+    /// Uses [`dot_using`](Self::dot_using) with the default
+    /// [`DotAccumulation::Compensated`] algorithm.
+    ///
     /// Requires `linalg`. Lengths are checked before reading elements. Each product
     /// is an ordinary, separately rounded `f64` multiplication. Products are summed
     /// with Neumaier compensation using a main sum and a correction.
@@ -220,24 +223,91 @@ impl Vector<f64> {
     /// let result = values.dot(&values);
     /// ```
     pub fn dot(&self, other: &Self) -> Result<f64, VectorDotProductError> {
+        self.dot_using(other, DotAccumulation::default())
+    }
+
+    /// Computes the dot product with an explicit accumulation algorithm.
+    ///
+    /// Requires `linalg`. Both algorithms validate lengths before reading elements,
+    /// preserve the inputs, allocate no storage, and take O(len) time and O(1)
+    /// additional memory. Products are separately rounded `f64` multiplications.
+    ///
+    /// [`DotAccumulation::Compensated`] uses the Neumaier accumulation and permanent
+    /// fallback described by [`dot`](Self::dot).
+    /// [`DotAccumulation::Uncompensated`] sums products without a correction. Its
+    /// reduction grouping is an implementation detail; neither left-to-right
+    /// accumulation nor bitwise agreement with another implementation is promised.
+    /// Strong cancellation can make relative error large. Product and intermediate
+    /// overflow or underflow remain possible in either algorithm.
+    ///
+    /// Empty vectors return positive zero. NaN products propagate, including
+    /// `infinity * 0`; opposing infinite contributions produce NaN. Without invalid
+    /// arithmetic, infinite contributions of one sign retain that infinity.
+    /// NaN payloads and signs are unspecified.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VectorDotProductError::LengthMismatch`] when lengths differ,
+    /// before selecting the numerical algorithm.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::{DotAccumulation, Vector};
+    ///
+    /// let left = Vector::from_vec(vec![1.0, 2.0, 3.0]);
+    /// let right = Vector::from_vec(vec![4.0, -5.0, 6.0]);
+    /// assert_eq!(left.dot_using(&right, DotAccumulation::Uncompensated)?, 12.0);
+    /// assert_eq!(left.dot_using(&right, DotAccumulation::Compensated)?, 12.0);
+    /// # Ok::<(), calciria::error::VectorDotProductError>(())
+    /// ```
+    ///
+    /// Only `f64` vectors provide numerical reductions.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::{DotAccumulation, Vector};
+    /// let values = Vector::from_vec(vec![1_i32, 2, 3]);
+    /// let result = values.dot_using(&values, DotAccumulation::Compensated);
+    /// ```
+    ///
+    /// A norm algorithm cannot select dot-product accumulation.
+    ///
+    /// ```compile_fail,E0308
+    /// use calciria::{NormAlgorithm, Vector};
+    /// let values = Vector::from_vec(vec![1.0_f64, 2.0]);
+    /// let result = values.dot_using(&values, NormAlgorithm::Scaled);
+    /// ```
+    pub fn dot_using(
+        &self,
+        other: &Self,
+        accumulation: DotAccumulation,
+    ) -> Result<f64, VectorDotProductError> {
         if self.len() != other.len() {
             return Err(VectorDotProductError::LengthMismatch {
                 left_len: self.len(),
                 right_len: other.len(),
             });
         }
-        let mut accumulator = DotAccumulator::Compensated {
-            sum: 0.0,
-            correction: 0.0,
-        };
-        for (&left, &right) in self.elements.iter().zip(&other.elements) {
-            let product = left * right;
-            accumulator.add(product);
-        }
-        Ok(accumulator.finish())
+        Ok(match accumulation {
+            DotAccumulation::Compensated => {
+                let mut accumulator = DotAccumulator::Compensated {
+                    sum: 0.0,
+                    correction: 0.0,
+                };
+                for (&left, &right) in self.elements.iter().zip(&other.elements) {
+                    let product = left * right;
+                    accumulator.add(product);
+                }
+                accumulator.finish()
+            }
+            DotAccumulation::Uncompensated => uncompensated_dot(&self.elements, &other.elements),
+        })
     }
 
     /// Computes the Euclidean norm with a one-pass running scale and sum of squares.
+    ///
+    /// Uses [`norm_l2_using`](Self::norm_l2_using) with the default
+    /// [`NormAlgorithm::Scaled`] algorithm.
     ///
     /// Requires `linalg`. The algorithm squares ratios of finite magnitudes to a
     /// running scale, avoiding direct squaring of the original elements. The final
@@ -274,6 +344,60 @@ impl Vector<f64> {
     /// let result = values.norm_l2();
     /// ```
     pub fn norm_l2(&self) -> f64 {
+        self.norm_l2_using(NormAlgorithm::default())
+    }
+
+    /// Computes the Euclidean norm with an explicit algorithm.
+    ///
+    /// Requires `linalg`. Both algorithms preserve the input, allocate no storage,
+    /// and take O(len) time and O(1) additional memory.
+    /// [`NormAlgorithm::Scaled`] uses the running-scale algorithm described by
+    /// [`norm_l2`](Self::norm_l2). [`NormAlgorithm::Unscaled`] takes the square root
+    /// of an uncompensated sum of separately rounded `value * value` products.
+    /// Its reduction grouping is an implementation detail.
+    ///
+    /// Unscaled squares may overflow or underflow even when the mathematical norm
+    /// is finite and nonzero: `[1e308]` gives infinity and `[1e-300]` gives zero.
+    /// Neither algorithm guarantees universally correct rounding.
+    ///
+    /// Empty and all-zero inputs return positive zero. Finite component signs do
+    /// not affect the result. Any NaN takes priority over all infinities regardless
+    /// of position; otherwise any signed infinity produces positive infinity.
+    /// NaN payloads and signs are unspecified.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::{NormAlgorithm, Vector};
+    ///
+    /// let values = Vector::from_vec(vec![-3.0, 4.0]);
+    /// assert_eq!(values.norm_l2_using(NormAlgorithm::Unscaled), 5.0);
+    /// assert_eq!(values.norm_l2_using(NormAlgorithm::Scaled), 5.0);
+    /// ```
+    ///
+    /// Only `f64` vectors provide numerical reductions.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::{NormAlgorithm, Vector};
+    /// let values = Vector::from_vec(vec![3_i32, 4]);
+    /// let result = values.norm_l2_using(NormAlgorithm::Scaled);
+    /// ```
+    ///
+    /// Dot-product accumulation cannot select a norm algorithm.
+    ///
+    /// ```compile_fail,E0308
+    /// use calciria::{DotAccumulation, Vector};
+    /// let values = Vector::from_vec(vec![3.0_f64, 4.0]);
+    /// let result = values.norm_l2_using(DotAccumulation::Compensated);
+    /// ```
+    pub fn norm_l2_using(&self, algorithm: NormAlgorithm) -> f64 {
+        match algorithm {
+            NormAlgorithm::Scaled => self.scaled_norm_l2(),
+            NormAlgorithm::Unscaled => uncompensated_dot(&self.elements, &self.elements).sqrt(),
+        }
+    }
+
+    fn scaled_norm_l2(&self) -> f64 {
         let mut scale = 0.0;
         let mut sumsq: f64 = 1.0;
         let mut has_infinity = false;
@@ -527,6 +651,27 @@ impl Vector<f64> {
         elements.resize(len, 0.0);
         Ok(Self { elements })
     }
+}
+
+#[cfg(feature = "linalg")]
+fn uncompensated_dot(left: &[f64], right: &[f64]) -> f64 {
+    debug_assert_eq!(left.len(), right.len());
+    let mut left_chunks = left.chunks_exact(8);
+    let mut right_chunks = right.chunks_exact(8);
+    let mut sums = [0.0; 8];
+    for (left, right) in left_chunks.by_ref().zip(right_chunks.by_ref()) {
+        for lane in 0..8 {
+            let product = left[lane] * right[lane];
+            sums[lane] += product;
+        }
+    }
+    let mut sum =
+        ((sums[0] + sums[1]) + (sums[2] + sums[3])) + ((sums[4] + sums[5]) + (sums[6] + sums[7]));
+    for (&left, &right) in left_chunks.remainder().iter().zip(right_chunks.remainder()) {
+        let product = left * right;
+        sum += product;
+    }
+    sum
 }
 
 #[cfg(feature = "linalg")]
@@ -1151,6 +1296,197 @@ mod reduction_tests {
         assert!(values.dot(&ones).unwrap().is_nan());
         assert!(values.norm_l2().is_nan());
         assert!(values.dot(&Vector::from_vec(vec![])).is_err());
+        for (index, expected) in bits.into_iter().enumerate() {
+            assert_eq!(values[index].to_bits(), expected);
+        }
+        assert_eq!(ones, Vector::from_vec(vec![1.0; 3]));
+    }
+}
+
+#[cfg(all(test, feature = "linalg"))]
+mod reduction_selection_tests {
+    use super::*;
+
+    #[test]
+    fn dot_modes_include_every_chunk_and_tail_element_once() {
+        for len in 0..=40 {
+            let left = Vector::from_vec((1..=len).map(|value| value as f64).collect());
+            let right = Vector::from_vec((1..=len).map(|value| (2 * value) as f64).collect());
+            let expected = (len * (len + 1) * (2 * len + 1) / 3) as f64;
+            for accumulation in [DotAccumulation::Compensated, DotAccumulation::Uncompensated] {
+                assert_eq!(
+                    left.dot_using(&right, accumulation).unwrap(),
+                    expected,
+                    "len {len}, {accumulation:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn norm_modes_include_every_chunk_and_tail_element_once() {
+        for len in 0..=40 {
+            let values = Vector::from_vec(vec![-1.0; len]);
+            let expected = (len as f64).sqrt();
+            for algorithm in [NormAlgorithm::Scaled, NormAlgorithm::Unscaled] {
+                assert_eq!(
+                    values.norm_l2_using(algorithm),
+                    expected,
+                    "len {len}, {algorithm:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_dot_mode_checks_lengths_before_special_values() {
+        for accumulation in [DotAccumulation::Compensated, DotAccumulation::Uncompensated] {
+            for (left_len, right_len) in [(0, 1), (1, 0), (7, 8), (8, 7), (15, 16), (16, 15)] {
+                let left = Vector::from_vec(vec![f64::NAN; left_len]);
+                let right = Vector::from_vec(vec![f64::INFINITY; right_len]);
+                assert!(
+                    matches!(left.dot_using(&right, accumulation), Err(VectorDotProductError::LengthMismatch {
+                    left_len: actual_left, right_len: actual_right,
+                }) if (actual_left, actual_right) == (left_len, right_len))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn all_modes_return_positive_zero_for_empty_or_all_zero_inputs() {
+        for len in [0, 1, 7, 8, 9, 15, 16, 17] {
+            let values = Vector::from_vec(vec![-0.0; len]);
+            for accumulation in [DotAccumulation::Compensated, DotAccumulation::Uncompensated] {
+                assert_eq!(
+                    values.dot_using(&values, accumulation).unwrap().to_bits(),
+                    0.0_f64.to_bits()
+                );
+            }
+            for algorithm in [NormAlgorithm::Scaled, NormAlgorithm::Unscaled] {
+                assert_eq!(values.norm_l2_using(algorithm).to_bits(), 0.0_f64.to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn default_methods_preserve_the_existing_algorithms() {
+        let values = Vector::from_vec(vec![1.0e16, 1.0, -1.0e16]);
+        let ones = Vector::from_vec(vec![1.0; 3]);
+        assert_eq!(values.dot(&ones).unwrap(), 1.0);
+        assert_eq!(
+            values.dot(&ones).unwrap(),
+            values
+                .dot_using(&ones, DotAccumulation::Compensated)
+                .unwrap()
+        );
+        for values in [
+            vec![3.0, 4.0],
+            vec![1.0e308, 1.0e308],
+            vec![1.0e-300, 1.0e-300],
+        ] {
+            let values = Vector::from_vec(values);
+            assert_eq!(
+                values.norm_l2(),
+                values.norm_l2_using(NormAlgorithm::Scaled)
+            );
+            assert!(values.norm_l2().is_finite() && values.norm_l2() > 0.0);
+        }
+    }
+
+    #[test]
+    fn unscaled_norm_exposes_intermediate_overflow_and_underflow() {
+        for len in [1, 7, 8, 9, 16, 17] {
+            let mut large = vec![0.0; len];
+            large[len - 1] = 1.0e308;
+            let mut small = vec![0.0; len];
+            small[len - 1] = 1.0e-300;
+            let large = Vector::from_vec(large);
+            let small = Vector::from_vec(small);
+            assert_eq!(large.norm_l2_using(NormAlgorithm::Unscaled), f64::INFINITY);
+            assert_eq!(
+                small.norm_l2_using(NormAlgorithm::Unscaled).to_bits(),
+                0.0_f64.to_bits()
+            );
+            assert_eq!(large.norm_l2_using(NormAlgorithm::Scaled), 1.0e308);
+            assert_eq!(small.norm_l2_using(NormAlgorithm::Scaled), 1.0e-300);
+        }
+    }
+
+    #[test]
+    fn all_lanes_and_tails_propagate_dot_special_values() {
+        let ones = Vector::from_vec(vec![1.0; 17]);
+        for accumulation in [DotAccumulation::Compensated, DotAccumulation::Uncompensated] {
+            for index in 0..17 {
+                let mut values = vec![1.0; 17];
+                values[index] = f64::INFINITY;
+                let mut values = Vector::from_vec(values);
+                assert_eq!(
+                    values.dot_using(&ones, accumulation).unwrap(),
+                    f64::INFINITY
+                );
+                values[index] = f64::NEG_INFINITY;
+                assert_eq!(
+                    values.dot_using(&ones, accumulation).unwrap(),
+                    f64::NEG_INFINITY
+                );
+                values[index] = f64::NAN;
+                assert!(values.dot_using(&ones, accumulation).unwrap().is_nan());
+                values[index] = f64::INFINITY;
+                let mut other = Vector::from_vec(vec![1.0; 17]);
+                other[index] = 0.0;
+                assert!(values.dot_using(&other, accumulation).unwrap().is_nan());
+            }
+            for opposite in [1, 8, 16] {
+                let mut values = vec![1.0; 17];
+                values[0] = f64::INFINITY;
+                values[opposite] = f64::NEG_INFINITY;
+                assert!(
+                    Vector::from_vec(values)
+                        .dot_using(&ones, accumulation)
+                        .unwrap()
+                        .is_nan()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_norm_mode_prioritizes_nan_across_lanes_and_tails() {
+        for algorithm in [NormAlgorithm::Scaled, NormAlgorithm::Unscaled] {
+            for index in 0..17 {
+                let mut values = vec![1.0; 17];
+                values[index] = f64::NEG_INFINITY;
+                assert_eq!(
+                    Vector::from_vec(values.clone()).norm_l2_using(algorithm),
+                    f64::INFINITY
+                );
+                values[(index + 1) % 17] = f64::NAN;
+                assert!(Vector::from_vec(values).norm_l2_using(algorithm).is_nan());
+            }
+        }
+    }
+
+    #[test]
+    fn every_mode_preserves_input_bits_and_the_other_operand() {
+        let bits = [
+            0x8000_0000_0000_0000,
+            0x7ff8_0000_0000_0042,
+            0x7ff0_0000_0000_0000,
+        ];
+        let values = Vector::from_vec(bits.map(f64::from_bits).to_vec());
+        let ones = Vector::from_vec(vec![1.0; 3]);
+        for accumulation in [DotAccumulation::Compensated, DotAccumulation::Uncompensated] {
+            assert!(values.dot_using(&ones, accumulation).unwrap().is_nan());
+            assert!(
+                values
+                    .dot_using(&Vector::from_vec(vec![]), accumulation)
+                    .is_err()
+            );
+        }
+        for algorithm in [NormAlgorithm::Scaled, NormAlgorithm::Unscaled] {
+            assert!(values.norm_l2_using(algorithm).is_nan());
+        }
         for (index, expected) in bits.into_iter().enumerate() {
             assert_eq!(values[index].to_bits(), expected);
         }

@@ -268,3 +268,110 @@ pub const PRODUCT_ROUNDING_RIGHT: [f64; 2] = [
     f64::from_bits(0xbff0_0000_0000_0000),
 ];
 pub const EXACT_PRODUCT_ROUNDING_DOT: f64 = f64::from_bits(0xb970_0000_0000_0000);
+
+// Bounds align with DOT_CASES. gamma_n assumes no intermediate overflow or underflow;
+// subnormal_sum instead has an exact integer-multiple-of-minimum-subnormal proof.
+pub const UNCOMPENSATED_DOT_ABSOLUTE_ERROR_LIMITS: &[f64] = &[
+    f64::from_bits(0x3cea_0000_0000_0004),
+    f64::from_bits(0x401a_a535_d3d0_c003),
+    f64::from_bits(0x5c08_0000_0000_0003),
+    f64::from_bits(0x5c08_0000_0000_0003),
+    f64::from_bits(0x0000_0000_0120_0001),
+    f64::from_bits(0x7b38_0000_0000_0002),
+    f64::from_bits(0x0000_0000_0000_0000),
+    f64::from_bits(0x3ca0_cccc_cccc_cccf),
+];
+
+// Inputs are alternating-sign k/4, k=1..len. The exact squared norm is
+// len*(len+1)*(2*len+1)/96; expected is its certified rounded square root.
+pub struct BoundedNormCase {
+    pub len: usize,
+    pub expected: f64,
+}
+
+pub const BOUNDED_NORM_CASES: &[BoundedNormCase] = &[
+    BoundedNormCase {
+        len: 0,
+        expected: f64::from_bits(0x0000_0000_0000_0000),
+    },
+    BoundedNormCase {
+        len: 1,
+        expected: f64::from_bits(0x3fd0_0000_0000_0000),
+    },
+    BoundedNormCase {
+        len: 2,
+        expected: f64::from_bits(0x3fe1_e377_9b97_f4a8),
+    },
+    BoundedNormCase {
+        len: 3,
+        expected: f64::from_bits(0x3fed_eeea_1168_3f49),
+    },
+    BoundedNormCase {
+        len: 4,
+        expected: f64::from_bits(0x3ff5_e8ad_d236_a58f),
+    },
+    BoundedNormCase {
+        len: 5,
+        expected: f64::from_bits(0x3ffd_aa2f_efaa_e1d8),
+    },
+    BoundedNormCase {
+        len: 6,
+        expected: f64::from_bits(0x4003_142b_30a9_29ab),
+    },
+    BoundedNormCase {
+        len: 7,
+        expected: f64::from_bits(0x4007_aa10_d193_c22d),
+    },
+    BoundedNormCase {
+        len: 8,
+        expected: f64::from_bits(0x400c_90d2_9d2d_43ce),
+    },
+    BoundedNormCase {
+        len: 9,
+        expected: f64::from_bits(0x4010_e1c7_047b_3b51),
+    },
+    BoundedNormCase {
+        len: 10,
+        expected: f64::from_bits(0x4013_9f15_2d0f_5470),
+    },
+    BoundedNormCase {
+        len: 11,
+        expected: f64::from_bits(0x4016_7e93_ddbc_0e73),
+    },
+    BoundedNormCase {
+        len: 12,
+        expected: f64::from_bits(0x4019_7ebe_b6d6_bbf4),
+    },
+    BoundedNormCase {
+        len: 13,
+        expected: f64::from_bits(0x401c_9e40_c8fd_be81),
+    },
+    BoundedNormCase {
+        len: 14,
+        expected: f64::from_bits(0x401f_dbeb_a917_c3f5),
+    },
+    BoundedNormCase {
+        len: 15,
+        expected: f64::from_bits(0x4021_9b58_598f_7c9f),
+    },
+    BoundedNormCase {
+        len: 16,
+        expected: f64::from_bits(0x4023_56cd_ebc9_b5e2),
+    },
+    BoundedNormCase {
+        len: 17,
+        expected: f64::from_bits(0x4025_1fe7_c35a_9dfb),
+    },
+    BoundedNormCase {
+        len: 31,
+        expected: f64::from_bits(0x4039_83c3_7ca9_aa04),
+    },
+    BoundedNormCase {
+        len: 32,
+        expected: f64::from_bits(0x403a_bd4e_d15b_9641),
+    },
+    BoundedNormCase {
+        len: 33,
+        expected: f64::from_bits(0x403b_fbb6_8769_cf25),
+    },
+];

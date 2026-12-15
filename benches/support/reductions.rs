@@ -1,6 +1,6 @@
 use std::hint::black_box;
 
-use calciria::Vector;
+use calciria::{DotAccumulation, NormAlgorithm, Vector};
 use criterion::{BenchmarkId, Criterion, Throughput};
 use nalgebra::DVector;
 
@@ -140,14 +140,18 @@ fn dot(criterion: &mut Criterion, input: DotInput) {
         let calciria_right = Vector::from_vec(right);
         let expected = input.expected(len);
         let calciria_result = calciria_left.dot(&calciria_right).unwrap();
+        let uncompensated_result = calciria_left
+            .dot_using(&calciria_right, DotAccumulation::Uncompensated)
+            .unwrap();
         let nalgebra_result = nalgebra_left.dot(&nalgebra_right);
         assert_eq!(calciria_result, expected);
         let comparable = !matches!(input, DotInput::Cancellation);
         if comparable {
+            assert_eq!(uncompensated_result, expected);
             assert_eq!(nalgebra_result, expected);
         } else {
             eprintln!(
-                "{}/{len}: exact={expected:e}, calciria={calciria_result:e}, nalgebra={nalgebra_result:e}; nalgebra observation only, not timed",
+                "{}/{len}: exact={expected:e}, calciria={calciria_result:e}, uncompensated={uncompensated_result:e}, nalgebra={nalgebra_result:e}; uncompensated and nalgebra observations only, not timed",
                 input.name(),
             );
         }
@@ -164,6 +168,16 @@ fn dot(criterion: &mut Criterion, input: DotInput) {
             group.bench_function(BenchmarkId::new("nalgebra", len), |bencher| {
                 bencher.iter(|| black_box(&nalgebra_left).dot(black_box(&nalgebra_right)));
             });
+            group.bench_function(BenchmarkId::new("calciria_uncompensated", len), |bencher| {
+                bencher.iter(|| {
+                    black_box(&calciria_left)
+                        .dot_using(
+                            black_box(&calciria_right),
+                            black_box(DotAccumulation::Uncompensated),
+                        )
+                        .unwrap()
+                });
+            });
         }
     }
     group.finish();
@@ -177,13 +191,15 @@ fn norm(criterion: &mut Criterion, input: NormInput) {
         let calciria = Vector::from_vec(values);
         let expected = input.expected(len);
         let calciria_result = calciria.norm_l2();
+        let unscaled_result = calciria.norm_l2_using(NormAlgorithm::Unscaled);
         let nalgebra_result = nalgebra.norm();
         input.check(calciria_result, expected);
         if input.comparable() {
+            input.check(unscaled_result, expected);
             input.check(nalgebra_result, expected);
         } else {
             eprintln!(
-                "{}/{len}: reference={expected:e}, calciria={calciria_result:e}, nalgebra={nalgebra_result:e}; nalgebra observation only, not timed",
+                "{}/{len}: reference={expected:e}, calciria={calciria_result:e}, unscaled={unscaled_result:e}, nalgebra={nalgebra_result:e}; unscaled and nalgebra observations only, not timed",
                 input.name(),
             );
         }
@@ -195,6 +211,11 @@ fn norm(criterion: &mut Criterion, input: NormInput) {
         if input.comparable() {
             group.bench_function(BenchmarkId::new("nalgebra", len), |bencher| {
                 bencher.iter(|| black_box(&nalgebra).norm());
+            });
+            group.bench_function(BenchmarkId::new("calciria_unscaled", len), |bencher| {
+                bencher.iter(|| {
+                    black_box(&calciria).norm_l2_using(black_box(NormAlgorithm::Unscaled))
+                });
             });
         }
     }

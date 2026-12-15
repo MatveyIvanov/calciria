@@ -103,7 +103,8 @@ neighboring rounding midpoints. Significand parity resolves ties to even;
 precision alone is not the correctness criterion. Inputs and rounded
 references are emitted as bits in logical vector order.
 
-Let `u = 2^-53`. Reduction checks use these predetermined classes:
+Let `u = 2^-53`. Default compensated-dot and scaled-norm checks use these
+predetermined classes:
 
 | Class | Measure and allowed error |
 | --- | --- |
@@ -125,6 +126,26 @@ bounds for all reductions. Overflow and non-finite behavior use classification
 checks, including a finite mathematical dot product lost to intermediate
 overflow and a norm that itself exceeds the finite result range. Bounded
 sign changes and exact power-of-two scaling provide additional properties.
+
+Explicit algorithm selections share dimension, input-preservation, empty,
+and special-value checks. Default wrappers must agree with the corresponding
+explicit default; NaNs are compared by classification, not payload bits.
+
+Uncompensated dot fixtures use a separate upward-rounded budget
+`gamma_n * sum(abs(exact_products)) + reference_rounding_error`, where
+`gamma_n = nu / (1 - nu)` and `u = 2^-53`. This budget applies to the selected
+cases with no intermediate overflow or underflow, including cancellation;
+it does not require the algorithm to lose accuracy. The fixture summing
+minimum subnormals multiplied by one has an independent zero-error argument.
+
+Lengths 0 through 17 and 31, 32, and 33 exercise all accumulator tails using
+`a_k = k/4`, `b_k = (2k-1)/8`, with exact dot reference
+`(2 * sum(k^2) - sum(k)) / 32`. All products and partial sums are exact in this
+bounded domain. For norms of `x_k = +/-k/4`, the exact squared norm is
+`sum(k^2)/16`; its independently certified rounded square root has zero
+allowed error for `Unscaled`, since squares and sums are exact. Ordinary
+non-exact norms reuse their own certified references and budgets. Extreme
+unscaled norms have separate expected infinity/zero classification tests.
 
 Regenerate and check the fixtures from the repository root with Python 3.7 or
 newer; no Python packages are needed:

@@ -20,7 +20,8 @@ operation-specific guarantee. [Rust documentation for f64](https://doc.rust-lang
 The [element-wise arithmetic contract](arithmetic.md) specifies `add`, `sub`,
 and `scale`, their shape checks, allocation errors, and scalar behavior.
 The [vector reduction contract](vector-reductions.md) specifies compensated
-`dot`, scaled `norm_l2`, non-finite values, and the limits of their accuracy.
+`dot`, scaled `norm_l2`, explicit uncompensated and unscaled alternatives,
+non-finite values, and the limits of their accuracy.
 
 ## Equality
 

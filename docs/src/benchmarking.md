@@ -147,7 +147,14 @@ Inputs, independent reference checks, and any observations of other
 implementations are prepared outside timing. Both libraries use Criterion's
 `iter` loop with inputs passed through `black_box`.
 
-The common-domain cases compare Calciria with nalgebra:
+The common-domain cases compare Calciria's default and explicit alternative
+with nalgebra. Cases named `calciria` measure the default public calls.
+`calciria_uncompensated` calls `dot_using` with `Uncompensated`;
+`calciria_unscaled` calls `norm_l2_using` with `Unscaled`. Both input references
+and the explicitly selected enum pass through `black_box`, so these cases
+include runtime strategy dispatch.
+
+The common-domain inputs are:
 
 | Case | Input formula | Analytical reference |
 | --- | --- | --- |
@@ -174,7 +181,8 @@ selected lengths. A mixed norm alternates `H` and `-T`; its reference is
 relatively, so the check allows `2 * f64::EPSILON` in
 `abs(actual / reference - 1)` for root/reference and metric rounding.
 
-The harness prints untimed nalgebra observations for these difficult inputs.
+The harness prints untimed nalgebra and explicit-alternative observations
+for these difficult inputs.
 They are not paired speed comparisons: an implementation that loses a small
 contribution or returns infinity or zero instead of a representable finite
 norm is doing numerically different work. The
@@ -192,8 +200,8 @@ cargo bench --locked --features linalg --bench containers -- --test
 ```
 
 The minimal configuration runs six indexed-scan cases. Enabling `linalg` adds
-26 initialization and transpose cases, 56 approximate-comparison cases, and
-42 arithmetic cases, and 36 vector-reduction cases (166 cases in total).
+26 initialization and transpose cases, 56 approximate-comparison cases,
+42 arithmetic cases, and 48 vector-reduction cases (178 cases in total).
 Both configurations run in the
 existing compiler/platform CI matrix, including
 the MSRV. Regular CI does not collect timing measurements or gate on elapsed

@@ -28,6 +28,18 @@ Make ownership and mutation visible through signatures and names. The v0.1 conta
 
 Apply `#![forbid(unsafe_code)]` to the library. Revisit this rule through an ADR only with a measured benefit, a defensible safety argument, and targeted checks.
 
+## Numerical algorithm selection
+
+Use an operation-specific enum when callers choose a numerical algorithm.
+A short method can delegate to an `_using` method with a documented default.
+The explicit method keeps structural validation and ownership guarantees while
+selecting the numerical kernel before its loop. Name variants after their
+numerical behavior; performance depends on the implementation and workload.
+Do not use global settings or behavior-changing Cargo features for this choice.
+Defaults and variant semantics are public contracts subject to compatibility
+rules. Use non-exhaustive strategy enums when future algorithms must be added
+without breaking downstream matches.
+
 ## Comments and API documentation
 
 Write identifiers, comments, and documentation in English. Make routine behavior

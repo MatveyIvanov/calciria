@@ -226,6 +226,7 @@ def vector_reduction_reference():
         ("ordinary_inexact_products", ["0x1.999999999999ap-4", "0x1.999999999999ap-3", "0x1.3333333333333p-2"], ["0x1.999999999999ap-2", "0x1p-1", "0x1.3333333333333p-1"], True),
     ]
     dot_entries = []
+    uncompensated_dot_limits = []
     for name, left_hex, right_hex, inexact in dot_inputs:
         left = [float.fromhex(value) for value in left_hex]
         right = [float.fromhex(value) for value in right_hex]
@@ -238,6 +239,13 @@ def vector_reduction_reference():
             budget += abs(Fraction.from_float(reference) - exact)
         elif Fraction.from_float(reference) != exact:
             raise ValueError("an exact dot fixture needs an exactly representable result")
+        # gamma_n covers the normal-arithmetic product/addition paths in any grouping.
+        gamma = len(products) * u / (1 - len(products) * u)
+        uncompensated_budget = gamma * sum(map(abs, products), Fraction(0))
+        uncompensated_budget += abs(Fraction.from_float(reference) - exact)
+        if name == "subnormal_sum":
+            uncompensated_budget = Fraction(0)
+        uncompensated_dot_limits.append(rounded_up(uncompensated_budget))
         fields = [f'        name: "{name}",']
         for field, values in [("left", left), ("right", right)]:
             fields.append(f"        {field}: &[")
@@ -321,6 +329,33 @@ pub const DOT_CASES: &[DotCase] = &[
         sections.append("\n".join(f"    {rust_bits(value)}," for value in values))
         sections.append("\n];\n")
     sections.append(f"pub const EXACT_PRODUCT_ROUNDING_DOT: f64 = {rust_bits(float(loss_exact))};\n")
+    sections.append("""
+// Bounds align with DOT_CASES. gamma_n assumes no intermediate overflow or underflow;
+// subnormal_sum instead has an exact integer-multiple-of-minimum-subnormal proof.
+pub const UNCOMPENSATED_DOT_ABSOLUTE_ERROR_LIMITS: &[f64] = &[
+""")
+    sections.extend(f"    {rust_bits(value)},\n" for value in uncompensated_dot_limits)
+    sections.append("""];
+
+// Inputs are alternating-sign k/4, k=1..len. The exact squared norm is
+// len*(len+1)*(2*len+1)/96; expected is its certified rounded square root.
+pub struct BoundedNormCase {
+    pub len: usize,
+    pub expected: f64,
+}
+
+pub const BOUNDED_NORM_CASES: &[BoundedNormCase] = &[
+""")
+    for length in list(range(18)) + [31, 32, 33]:
+        squared = Fraction(length * (length + 1) * (2 * length + 1), 96)
+        expected = certified_sqrt(squared)
+        sections.append(
+            "    BoundedNormCase {\n"
+            f"        len: {length},\n"
+            f"        expected: {rust_bits(expected)},\n"
+            "    },\n"
+        )
+    sections.append("];\n")
     return "".join(sections)
 
 

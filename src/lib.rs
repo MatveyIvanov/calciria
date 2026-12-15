@@ -7,7 +7,8 @@
 //! [`Matrix`], [`Vector`], and their structural errors are available in every
 //! build. The optional `linalg` feature enables `f64` zero and identity
 //! initialization, owned transpose, approximate comparison, arithmetic, vector
-//! dot products and Euclidean norms, and the linear-algebra module.
+//! dot products and Euclidean norms with explicit algorithm selection, and the
+//! linear-algebra module.
 //!
 //! The [design manual](https://github.com/MatveyIvanov/calciria/blob/main/docs/src/overview.md)
 //! defines the planned scope, architecture, and numerical contracts.
@@ -99,6 +100,24 @@ let _ = Vector::<f64>::norm_l2;
 use calciria::error::VectorDotProductError;
 ```
 
+```compile_fail,E0599
+use calciria::Vector;
+let _ = Vector::<f64>::dot_using;
+```
+
+```compile_fail,E0599
+use calciria::Vector;
+let _ = Vector::<f64>::norm_l2_using;
+```
+
+```compile_fail,E0432
+use calciria::DotAccumulation;
+```
+
+```compile_fail,E0432
+use calciria::NormAlgorithm;
+```
+
 "
 )]
 
@@ -121,3 +140,8 @@ mod comparison;
 mod tolerance;
 #[cfg(feature = "linalg")]
 pub use tolerance::ComparisonTolerance;
+
+#[cfg(feature = "linalg")]
+mod reduction_options;
+#[cfg(feature = "linalg")]
+pub use reduction_options::{DotAccumulation, NormAlgorithm};
