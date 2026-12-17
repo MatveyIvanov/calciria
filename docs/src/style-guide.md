@@ -24,9 +24,21 @@ For project-defined functions and methods, do not add `try_` solely because
 an operation returns `Result`. Use `try_` when it distinguishes actual
 alternatives with different failure behavior.
 
-Make ownership and mutation visible through signatures and names. The v0.1 checked arithmetic methods and transpose return new owned results and preserve their inputs on success and error. Document copying, allocation, and buffer reuse where they affect the caller. Use the usual `as_`, `to_`, and `into_` naming conventions for conversions.
+Make ownership and mutation visible through signatures and names. The v0.1 container-valued arithmetic methods and transpose return new owned results and preserve their inputs on success and error. Scalar reductions borrow their inputs and document their numerical behavior and allocation requirements. Document copying, allocation, and buffer reuse where they affect the caller. Use the usual `as_`, `to_`, and `into_` naming conventions for conversions.
 
 Apply `#![forbid(unsafe_code)]` to the library. Revisit this rule through an ADR only with a measured benefit, a defensible safety argument, and targeted checks.
+
+## Numerical algorithm selection
+
+Use an operation-specific enum when callers choose a numerical algorithm.
+A short method can delegate to an `_using` method with a documented default.
+The explicit method keeps structural validation and ownership guarantees while
+selecting the numerical kernel before its loop. Name variants after their
+numerical behavior; performance depends on the implementation and workload.
+Do not use global settings or behavior-changing Cargo features for this choice.
+Defaults and variant semantics are public contracts subject to compatibility
+rules. Use non-exhaustive strategy enums when future algorithms must be added
+without breaking downstream matches.
 
 ## Comments and API documentation
 

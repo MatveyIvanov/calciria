@@ -94,6 +94,59 @@ magnitudes, and subnormals. Signed-zero operands and non-finite arithmetic are
 covered separately. Required numerical assertions use these independent
 references, without calling production arithmetic or approximate comparison.
 
+Vector-reduction fixtures use exact rational products for `dot` and exact
+rational sums of squares for `norm_l2`. The square-root reference uses a
+200-decimal-digit `Decimal` calculation to propose a binary64 value, then
+certifies it by comparing the exact squared norm with the squares of the
+neighboring rounding midpoints. Significand parity resolves ties to even;
+`2^1024` supplies the upper neighbor at the finite range boundary. Decimal
+precision alone is not the correctness criterion. Inputs and rounded
+references are emitted as bits in logical vector order.
+
+Let `u = 2^-53`. Default compensated-dot and scaled-norm checks use these
+predetermined classes:
+
+| Class | Measure and allowed error |
+| --- | --- |
+| Exactly representable dot products, including cancellation and subnormal sums | Zero absolute error |
+| Three-term dot product with inexact positive products | Absolute error at most `8u * sum(abs(exact_products))`, plus reference rounding error; the bound is rounded upward to binary64 |
+| Lost product residual | Exact rational answer is `-2^-104`; the specified separately rounded products give positive zero |
+| Exact norm, such as a 3-4-5 triple or one finite element | Zero absolute error |
+| Short normal-result norm fixtures | `abs(actual / reference - 1) <= (8n + 4)u` |
+| Minimum-subnormal pair norm | At most one minimum-subnormal absolute error, with a finite strictly positive result |
+
+The inexact-dot budget covers product rounding and accumulation for the
+specified short positive case; reference rounding is included separately.
+The normal-norm budget reserves a conservative number of rounding units per
+element for division, squaring, rescaling, and addition, with additional units
+for square root, final multiplication, reference rounding, and the relative
+metric. Very small components in the mixed-scale fixtures are below this
+budget. These are bounds for the chosen fixture classes, not universal error
+bounds for all reductions. Overflow and non-finite behavior use classification
+checks, including a finite mathematical dot product lost to intermediate
+overflow and a norm that itself exceeds the finite result range. Bounded
+sign changes and exact power-of-two scaling provide additional properties.
+
+Explicit algorithm selections share dimension, input-preservation, empty,
+and special-value checks. Default wrappers must agree with the corresponding
+explicit default; NaNs are compared by classification, not payload bits.
+
+Uncompensated dot fixtures use a separate upward-rounded budget
+`gamma_n * sum(abs(exact_products)) + reference_rounding_error`, where
+`gamma_n = nu / (1 - nu)` and `u = 2^-53`. This budget applies to the selected
+cases with no intermediate overflow or underflow, including cancellation;
+it does not require the algorithm to lose accuracy. The fixture summing
+minimum subnormals multiplied by one has an independent zero-error argument.
+
+Lengths 0 through 17 and 31, 32, and 33 exercise all accumulator tails using
+`a_k = k/4`, `b_k = (2k-1)/8`, with exact dot reference
+`(2 * sum(k^2) - sum(k)) / 32`. All products and partial sums are exact in this
+bounded domain. For norms of `x_k = +/-k/4`, the exact squared norm is
+`sum(k^2)/16`; its independently certified rounded square root has zero
+allowed error for `Unscaled`, since squares and sums are exact. Ordinary
+non-exact norms reuse their own certified references and budgets. Extreme
+unscaled norms have separate expected infinity/zero classification tests.
+
 Regenerate and check the fixtures from the repository root with Python 3.7 or
 newer; no Python packages are needed:
 

@@ -18,6 +18,9 @@ The [approximate comparison contract](comparison.md) specifies tolerances,
 floating-point evaluation, shape checks, and comparison errors.
 The [arithmetic contract](arithmetic.md) specifies element-wise addition,
 subtraction, scaling, and their domain-specific errors.
+The [vector reduction contract](vector-reductions.md) specifies dot-product
+accumulation, Euclidean-norm scaling, explicit algorithm selection, exceptional
+values, and accuracy limits.
 The remaining decisions below belong to numerical operations and release
 tooling.
 
@@ -26,7 +29,7 @@ tooling.
 | Area | Decision required | Existing constraint |
 | --- | --- | --- |
 | Error API | Numerical error types, payloads, and operation-specific validation precedence | [Structural error enums](container-api.md#structural-errors) and [allocation errors](container-api.md#allocation-errors); public enums are non-exhaustive |
-| Basic numerical kernels | Accumulation/scaling strategy for dot products, multiplication, and Euclidean norm; accuracy expectations and difficult input classes | `f64` computation and a documented numerical contract |
+| Basic numerical kernels | Accumulation strategy for matrix and matrix-vector multiplication; accuracy expectations and difficult input classes | `f64` computation and a documented numerical contract |
 | LU and solve | Permutation convention, zero/near-zero pivot policy, diagnostics, singular-factor construction versus solve failure, empty systems, exact failure stages | Partial pivoting; finite-input checks; owned reusable factors; square solve |
 | Algorithm references | Operation-specific references, justified error measures and tolerances | Reproducible fixtures and numerical assertion helpers under the [testing policy](testing.md) |
 

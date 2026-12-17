@@ -16,6 +16,10 @@ mod comparison;
 #[path = "support/initializers.rs"]
 mod initializers;
 
+#[cfg(feature = "linalg")]
+#[path = "support/reductions.rs"]
+mod reductions;
+
 fn scan_calciria(values: &Vector) -> f64 {
     let mut sum = 0.0;
     for index in 0..values.len() {
@@ -69,6 +73,7 @@ criterion_group!(
     indexed_scan,
     initializers::benchmarks,
     comparison::benchmarks,
-    arithmetic::benchmarks
+    arithmetic::benchmarks,
+    reductions::benchmarks
 );
 criterion_main!(benches);

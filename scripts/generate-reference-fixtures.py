@@ -2,6 +2,7 @@
 """Generate numerical reference fixtures using exact rational arithmetic."""
 
 import argparse
+from decimal import Decimal, localcontext
 from fractions import Fraction
 from pathlib import Path
 import struct
@@ -170,6 +171,194 @@ pub const CASES: &[ArithmeticCase] = &[
 """ + "\n".join(entries) + "\n];\n"
 
 
+def from_bits(bits):
+    return struct.unpack(">d", struct.pack(">Q", bits))[0]
+
+
+def certified_sqrt(squared):
+    if squared < 0:
+        raise ValueError("a squared norm cannot be negative")
+    with localcontext() as context:
+        context.prec = 200
+        candidate = float((Decimal(squared.numerator) / Decimal(squared.denominator)).sqrt())
+    bits = struct.unpack(">Q", struct.pack(">d", candidate))[0]
+    if bits > 0x7fefffffffffffff:
+        raise ValueError("reference fixtures require a finite rounded norm")
+    # Decimal rounding can choose the wrong neighbor at an exact binary midpoint.
+    for candidate_bits in [bits, bits - 1, bits + 1]:
+        if not 0 <= candidate_bits <= 0x7fefffffffffffff:
+            continue
+        center = Fraction.from_float(from_bits(candidate_bits))
+        previous = Fraction.from_float(from_bits(candidate_bits - 1)) if candidate_bits else Fraction(0)
+        following = (
+            Fraction.from_float(from_bits(candidate_bits + 1))
+            if candidate_bits < 0x7fefffffffffffff else Fraction(2) ** 1024
+        )
+        lower_squared = ((previous + center) / 2) ** 2
+        upper_squared = ((center + following) / 2) ** 2
+        # Squaring preserves order for nonnegative roots. Even significands own ties.
+        even = candidate_bits % 2 == 0
+        lower_ok = squared > lower_squared or (even and squared == lower_squared)
+        upper_ok = squared < upper_squared or (even and squared == upper_squared)
+        if lower_ok and upper_ok:
+            return from_bits(candidate_bits)
+    raise ValueError("Decimal candidate and neighbors failed exact binary64 rounding certification")
+
+
+def rounded_up(value):
+    rounded = float(value)
+    if Fraction.from_float(rounded) < value:
+        bits = struct.unpack(">Q", struct.pack(">d", rounded))[0]
+        rounded = from_bits(bits + 1)
+    return rounded
+
+
+def vector_reduction_reference():
+    u = Fraction(1, 2 ** 53)
+    dot_inputs = [
+        ("ordinary_exact", ["0x1.8p+0", "-0x1p-2", "0x1.8p+1", "0x1p-3"], ["0x1p+1", "0x1p+2", "-0x1p-1", "0x1p+3"], False),
+        ("cancellation", ["0x1.1c37937e08000p+53", "0x1p+0", "-0x1.1c37937e08000p+53"], ["0x1p+0"] * 3, False),
+        ("mixed_scale_cancellation", ["0x1p+500", "0x1p-500", "-0x1p+500"], ["0x1p+0"] * 3, False),
+        ("mixed_scale_small_first", ["0x1p-500", "0x1p+500", "-0x1p+500"], ["0x1p+0"] * 3, False),
+        ("tiny_products", ["0x1p-500", "-0x1p-500", "0x1p-500"], ["0x1p-500"] * 3, False),
+        ("large_products", ["0x1p+500", "0x1p+500"], ["0x1p+500", "-0x1p+499"], False),
+        ("subnormal_sum", ["0x0.0000000000001p-1022"] * 3, ["0x1p+0"] * 3, False),
+        ("ordinary_inexact_products", ["0x1.999999999999ap-4", "0x1.999999999999ap-3", "0x1.3333333333333p-2"], ["0x1.999999999999ap-2", "0x1p-1", "0x1.3333333333333p-1"], True),
+    ]
+    dot_entries = []
+    uncompensated_dot_limits = []
+    for name, left_hex, right_hex, inexact in dot_inputs:
+        left = [float.fromhex(value) for value in left_hex]
+        right = [float.fromhex(value) for value in right_hex]
+        products = [Fraction.from_float(a) * Fraction.from_float(b) for a, b in zip(left, right)]
+        exact = sum(products, Fraction(0))
+        reference = float(exact)
+        budget = Fraction(0)
+        if inexact:
+            budget = 8 * u * sum(map(abs, products), Fraction(0))
+            budget += abs(Fraction.from_float(reference) - exact)
+        elif Fraction.from_float(reference) != exact:
+            raise ValueError("an exact dot fixture needs an exactly representable result")
+        # gamma_n covers the normal-arithmetic product/addition paths in any grouping.
+        gamma = len(products) * u / (1 - len(products) * u)
+        uncompensated_budget = gamma * sum(map(abs, products), Fraction(0))
+        uncompensated_budget += abs(Fraction.from_float(reference) - exact)
+        if name == "subnormal_sum":
+            uncompensated_budget = Fraction(0)
+        uncompensated_dot_limits.append(rounded_up(uncompensated_budget))
+        fields = [f'        name: "{name}",']
+        for field, values in [("left", left), ("right", right)]:
+            fields.append(f"        {field}: &[")
+            fields.extend(f"            {rust_bits(value)}," for value in values)
+            fields.append("        ],")
+        fields.append(f"        expected: {rust_bits(reference)},")
+        fields.append(f"        absolute_error_limit: {rust_bits(rounded_up(budget))},")
+        dot_entries.append("    DotCase {\n" + "\n".join(fields) + "\n    },")
+
+    norm_inputs = [
+        ("three_four_five", ["0x1.8p+1", "0x1p+2"], "exact"),
+        ("single_maximum", ["-0x1.fffffffffffffp+1023"], "exact"),
+        ("unit_pair", ["0x1p+0", "0x1p+0"], "relative"),
+        ("huge_equal_pair", ["0x1.1ccf385ebc8a0p+1023"] * 2, "relative"),
+        ("tiny_equal_pair", ["0x1.56e1fc2f8f359p-997"] * 2, "relative"),
+        ("mixed_scale_small_first", ["0x1.56e1fc2f8f359p-997", "0x1p+0", "0x1.1ccf385ebc8a0p+1023"], "relative"),
+        ("mixed_scale_large_first", ["0x1.1ccf385ebc8a0p+1023", "0x1p+0", "0x1.56e1fc2f8f359p-997"], "relative"),
+        ("mixed_scale_middle_peak", ["0x1.56e1fc2f8f359p-997", "0x1.1ccf385ebc8a0p+1023", "0x1p+0"], "relative"),
+        ("small_contributions", ["0x1p+0", "0x1p-26", "0x1p-27", "0x1p-28"], "relative"),
+        ("minimum_subnormal_pair", ["0x0.0000000000001p-1022"] * 2, "subnormal"),
+        ("subnormal_three_four_five", ["0x0.0000000000003p-1022", "0x0.0000000000004p-1022"], "exact"),
+    ]
+    norm_entries = []
+    for name, hex_values, accuracy in norm_inputs:
+        values = [float.fromhex(value) for value in hex_values]
+        squared = sum((Fraction.from_float(value) ** 2 for value in values), Fraction(0))
+        expected = certified_sqrt(squared)
+        absolute = from_bits(1) if accuracy == "subnormal" else 0.0
+        relative = float((8 * len(values) + 4) * u) if accuracy == "relative" else 0.0
+        if accuracy == "exact" and Fraction.from_float(expected) ** 2 != squared:
+            raise ValueError("an exact norm fixture needs an exactly representable root")
+        fields = [f'        name: "{name}",']
+        if len(values) == 1:
+            fields.append(f"        values: &[{rust_bits(values[0])}],")
+        else:
+            fields.append("        values: &[")
+            fields.extend(f"            {rust_bits(value)}," for value in values)
+            fields.append("        ],")
+        fields.append(f"        expected: {rust_bits(expected)},")
+        fields.append(f"        absolute_error_limit: {rust_bits(absolute)},")
+        fields.append(f"        relative_error_limit: {rust_bits(relative)},")
+        norm_entries.append("    NormCase {\n" + "\n".join(fields) + "\n    },")
+
+    loss_left = [float.fromhex("0x1.0000000000001p+0"), 1.0]
+    loss_right = [float.fromhex("0x1.ffffffffffffep-1"), -1.0]
+    loss_exact = sum((Fraction.from_float(a) * Fraction.from_float(b) for a, b in zip(loss_left, loss_right)), Fraction(0))
+    if loss_exact != -Fraction(1, 2 ** 104):
+        raise ValueError("unexpected product-rounding reference")
+    header = """//! Generated by `scripts/generate-reference-fixtures.py` from exact binary64 inputs.
+//! Dot references sum exact rational products, then round the final reference once.
+//! Norm references square and sum with `Fraction`; a 200-digit Decimal sqrt proposes
+//! a binary64 value certified by exact squared midpoints and ties-to-even parity.
+//! All inputs and expected results are emitted as bits in logical vector order.
+//! Per-case bounds separate exact results, short rounding budgets, and subnormals.
+
+pub struct DotCase {
+    pub name: &'static str,
+    pub left: &'static [f64],
+    pub right: &'static [f64],
+    pub expected: f64,
+    pub absolute_error_limit: f64,
+}
+
+pub struct NormCase {
+    pub name: &'static str,
+    pub values: &'static [f64],
+    pub expected: f64,
+    pub absolute_error_limit: f64,
+    pub relative_error_limit: f64,
+}
+
+pub const DOT_CASES: &[DotCase] = &[
+"""
+    sections = [
+        header, "\n".join(dot_entries), "\n];\n\n",
+        "pub const NORM_CASES: &[NormCase] = &[\n",
+        "\n".join(norm_entries), "\n];\n\n",
+    ]
+    for suffix, values in [("LEFT", loss_left), ("RIGHT", loss_right)]:
+        sections.append(f"pub const PRODUCT_ROUNDING_{suffix}: [f64; 2] = [\n")
+        sections.append("\n".join(f"    {rust_bits(value)}," for value in values))
+        sections.append("\n];\n")
+    sections.append(f"pub const EXACT_PRODUCT_ROUNDING_DOT: f64 = {rust_bits(float(loss_exact))};\n")
+    sections.append("""
+// Bounds align with DOT_CASES. gamma_n assumes no intermediate overflow or underflow;
+// subnormal_sum instead has an exact integer-multiple-of-minimum-subnormal proof.
+pub const UNCOMPENSATED_DOT_ABSOLUTE_ERROR_LIMITS: &[f64] = &[
+""")
+    sections.extend(f"    {rust_bits(value)},\n" for value in uncompensated_dot_limits)
+    sections.append("""];
+
+// Inputs are alternating-sign k/4, k=1..len. The exact squared norm is
+// len*(len+1)*(2*len+1)/96; expected is its certified rounded square root.
+pub struct BoundedNormCase {
+    pub len: usize,
+    pub expected: f64,
+}
+
+pub const BOUNDED_NORM_CASES: &[BoundedNormCase] = &[
+""")
+    for length in list(range(18)) + [31, 32, 33]:
+        squared = Fraction(length * (length + 1) * (2 * length + 1), 96)
+        expected = certified_sqrt(squared)
+        sections.append(
+            "    BoundedNormCase {\n"
+            f"        len: {length},\n"
+            f"        expected: {rust_bits(expected)},\n"
+            "    },\n"
+        )
+    sections.append("];\n")
+    return "".join(sections)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="verify the checked-in fixtures")
@@ -178,6 +367,7 @@ def main():
         "rectangular_transpose.rs": reference(),
         "approximate_comparison.rs": comparison_reference(),
         "elementwise_arithmetic.rs": arithmetic_reference(),
+        "vector_reductions.rs": vector_reduction_reference(),
     }
     for name, expected in fixtures.items():
         fixture = FIXTURES / name

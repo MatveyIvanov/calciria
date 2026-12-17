@@ -4,6 +4,14 @@
 
 ### Added
 
+- Compensated `Vector<f64>::dot` and scaled `norm_l2` under `linalg`, with no
+  allocation, explicit non-finite behavior, and typed length mismatch errors.
+- `dot_using` and `norm_l2_using` with `DotAccumulation` and `NormAlgorithm`
+  enums, preserving compensated/scaled defaults and exposing uncompensated
+  dot products and unscaled norms.
+- Independent exact-rational reduction references, certified rounded norm
+  fixtures, numerical and API tests, and benchmarks against nalgebra.
+
 - Allocating `f64` addition, subtraction, and scalar multiplication for matrices
   and vectors under `linalg`, preserving inputs and reporting typed shape and
   allocation errors.
