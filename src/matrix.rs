@@ -407,7 +407,7 @@ impl Matrix<f64> {
                 DotAccumulation::Uncompensated => {
                     for row in self.elements.chunks_exact(self.cols) {
                         for col in 0..other.cols {
-                            elements.push(reduction::uncompensated_dot(row, |inner| {
+                            elements.push(reduction::uncompensated_dot_by(row, |inner| {
                                 other.elements[inner * other.cols + col]
                             }));
                         }
@@ -546,7 +546,7 @@ impl Matrix<f64> {
                     elements.extend(
                         self.elements
                             .chunks_exact(self.cols)
-                            .map(|row| reduction::uncompensated_dot(row, |inner| right[inner])),
+                            .map(|row| reduction::uncompensated_dot(row, right)),
                     );
                 }
             }

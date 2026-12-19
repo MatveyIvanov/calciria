@@ -298,7 +298,7 @@ impl Vector<f64> {
                 reduction::compensated_dot(&self.elements, |index| other.elements[index])
             }
             DotAccumulation::Uncompensated => {
-                reduction::uncompensated_dot(&self.elements, |index| other.elements[index])
+                reduction::uncompensated_dot(&self.elements, &other.elements)
             }
         })
     }
@@ -393,7 +393,7 @@ impl Vector<f64> {
         match algorithm {
             NormAlgorithm::Scaled => self.scaled_norm_l2(),
             NormAlgorithm::Unscaled => {
-                reduction::uncompensated_dot(&self.elements, |index| self.elements[index]).sqrt()
+                reduction::uncompensated_dot(&self.elements, &self.elements).sqrt()
             }
         }
     }

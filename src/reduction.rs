@@ -10,7 +10,28 @@ pub(crate) fn compensated_dot(left: &[f64], right: impl Fn(usize) -> f64) -> f64
     accumulator.finish()
 }
 
-pub(crate) fn uncompensated_dot(left: &[f64], right: impl Fn(usize) -> f64) -> f64 {
+// Paired chunks keep both operands' lane bounds visible to the optimizer.
+pub(crate) fn uncompensated_dot(left: &[f64], right: &[f64]) -> f64 {
+    debug_assert_eq!(left.len(), right.len());
+    let mut left_chunks = left.chunks_exact(8);
+    let mut right_chunks = right.chunks_exact(8);
+    let mut sums = [0.0; 8];
+    for (left, right) in left_chunks.by_ref().zip(right_chunks.by_ref()) {
+        for lane in 0..8 {
+            let product = left[lane] * right[lane];
+            sums[lane] += product;
+        }
+    }
+    let mut sum =
+        ((sums[0] + sums[1]) + (sums[2] + sums[3])) + ((sums[4] + sums[5]) + (sums[6] + sums[7]));
+    for (&left, &right) in left_chunks.remainder().iter().zip(right_chunks.remainder()) {
+        let product = left * right;
+        sum += product;
+    }
+    sum
+}
+
+pub(crate) fn uncompensated_dot_by(left: &[f64], right: impl Fn(usize) -> f64) -> f64 {
     let mut chunks = left.chunks_exact(8);
     let mut sums = [0.0; 8];
     for (chunk_index, left) in chunks.by_ref().enumerate() {
