@@ -5,6 +5,7 @@ use crate::error::VectorAccessError;
 use crate::{
     ComparisonTolerance, DotAccumulation, NormAlgorithm, buffer, comparison,
     error::{AllocationError, VectorArithmeticError, VectorComparisonError, VectorDotProductError},
+    reduction,
 };
 
 /// An owning, fixed-length vector with zero-based indices.
@@ -175,6 +176,10 @@ impl<T> Vector<T> {
 
 #[cfg(feature = "linalg")]
 impl Vector<f64> {
+    pub(crate) fn as_slice(&self) -> &[f64] {
+        &self.elements
+    }
+
     /// Computes the dot product in logical index order without allocating storage.
     ///
     /// Uses [`dot_using`](Self::dot_using) with the default
@@ -290,17 +295,11 @@ impl Vector<f64> {
         }
         Ok(match accumulation {
             DotAccumulation::Compensated => {
-                let mut accumulator = DotAccumulator::Compensated {
-                    sum: 0.0,
-                    correction: 0.0,
-                };
-                for (&left, &right) in self.elements.iter().zip(&other.elements) {
-                    let product = left * right;
-                    accumulator.add(product);
-                }
-                accumulator.finish()
+                reduction::compensated_dot(&self.elements, |index| other.elements[index])
             }
-            DotAccumulation::Uncompensated => uncompensated_dot(&self.elements, &other.elements),
+            DotAccumulation::Uncompensated => {
+                reduction::uncompensated_dot(&self.elements, &other.elements)
+            }
         })
     }
 
@@ -393,7 +392,9 @@ impl Vector<f64> {
     pub fn norm_l2_using(&self, algorithm: NormAlgorithm) -> f64 {
         match algorithm {
             NormAlgorithm::Scaled => self.scaled_norm_l2(),
-            NormAlgorithm::Unscaled => uncompensated_dot(&self.elements, &self.elements).sqrt(),
+            NormAlgorithm::Unscaled => {
+                reduction::uncompensated_dot(&self.elements, &self.elements).sqrt()
+            }
         }
     }
 
@@ -650,71 +651,6 @@ impl Vector<f64> {
         let mut elements = buffer::with_capacity(len)?;
         elements.resize(len, 0.0);
         Ok(Self { elements })
-    }
-}
-
-#[cfg(feature = "linalg")]
-fn uncompensated_dot(left: &[f64], right: &[f64]) -> f64 {
-    debug_assert_eq!(left.len(), right.len());
-    let mut left_chunks = left.chunks_exact(8);
-    let mut right_chunks = right.chunks_exact(8);
-    let mut sums = [0.0; 8];
-    for (left, right) in left_chunks.by_ref().zip(right_chunks.by_ref()) {
-        for lane in 0..8 {
-            let product = left[lane] * right[lane];
-            sums[lane] += product;
-        }
-    }
-    let mut sum =
-        ((sums[0] + sums[1]) + (sums[2] + sums[3])) + ((sums[4] + sums[5]) + (sums[6] + sums[7]));
-    for (&left, &right) in left_chunks.remainder().iter().zip(right_chunks.remainder()) {
-        let product = left * right;
-        sum += product;
-    }
-    sum
-}
-
-#[cfg(feature = "linalg")]
-enum DotAccumulator {
-    Compensated { sum: f64, correction: f64 },
-    Plain { sum: f64 },
-}
-
-#[cfg(feature = "linalg")]
-impl DotAccumulator {
-    fn add(&mut self, product: f64) {
-        match *self {
-            Self::Compensated { sum, correction } => {
-                let next_sum = sum + product;
-                if !product.is_finite() || !next_sum.is_finite() {
-                    // Compensation with infinities can manufacture a spurious NaN.
-                    *self = Self::Plain { sum: next_sum };
-                    return;
-                }
-                let adjustment = if sum.abs() >= product.abs() {
-                    (sum - next_sum) + product
-                } else {
-                    (product - next_sum) + sum
-                };
-                let next_correction = correction + adjustment;
-                *self = if next_correction.is_finite() {
-                    Self::Compensated {
-                        sum: next_sum,
-                        correction: next_correction,
-                    }
-                } else {
-                    Self::Plain { sum: next_sum }
-                };
-            }
-            Self::Plain { ref mut sum } => *sum += product,
-        }
-    }
-
-    fn finish(self) -> f64 {
-        match self {
-            Self::Compensated { sum, correction } => sum + correction,
-            Self::Plain { sum } => sum,
-        }
     }
 }
 
@@ -1214,24 +1150,6 @@ mod reduction_tests {
             dot(&[f64::MAX, quarter_ulp, quarter_ulp], &[1.0; 3]),
             f64::INFINITY
         );
-    }
-
-    #[test]
-    fn overflowing_correction_permanently_discards_compensation() {
-        // Seed the internal state to test correction overflow without a huge vector.
-        let sum = f64::from_bits((1023_u64 + 1023) << 52);
-        let half_ulp = f64::from_bits((1023_u64 + 970) << 52);
-        let mut accumulator = DotAccumulator::Compensated {
-            sum,
-            correction: f64::MAX,
-        };
-        accumulator.add(half_ulp);
-        assert!(matches!(accumulator, DotAccumulator::Plain { sum: actual } if actual == sum));
-        accumulator.add(-sum);
-        for product in [1.0e16, 1.0, -1.0e16] {
-            accumulator.add(product);
-        }
-        assert_eq!(accumulator.finish(), 0.0);
     }
 
     #[test]

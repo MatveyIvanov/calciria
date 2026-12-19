@@ -22,6 +22,8 @@ and `scale`, their shape checks, allocation errors, and scalar behavior.
 The [vector reduction contract](vector-reductions.md) specifies compensated
 `dot`, scaled `norm_l2`, explicit uncompensated and unscaled alternatives,
 non-finite values, and the limits of their accuracy.
+[Matrix products](matrix-products.md) apply the selected dot-product contract
+independently to each output element, with checked shapes and result allocation.
 
 ## Equality
 

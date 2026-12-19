@@ -147,6 +147,31 @@ allowed error for `Unscaled`, since squares and sums are exact. Ordinary
 non-exact norms reuse their own certified references and budgets. Extreme
 unscaled norms have separate expected infinity/zero classification tests.
 
+Matrix-product fixtures compute each row-column sum with exact `Fraction`
+arithmetic from hexadecimal binary64 inputs. Each mathematical result is
+rounded once to binary64; per-output absolute bounds are rounded upward.
+Every fixture column also supplies an independently expected matrix-vector
+product. References never call the production reduction kernels.
+
+The rectangular dyadic, normal-small, normal-large, and subnormal classes
+have exactly representable products and partial sums, so both modes require
+zero error. Compensated cancellation cases also require zero error, including
+mixed `2^500` and `2^-500` contributions. For the positive three-term inexact
+class, compensation allows `8u * sum(abs(exact_products))` plus reference
+rounding. Uncompensated inexact and cancellation cases use `gamma_3` plus
+reference rounding under the normal-arithmetic assumptions above. Separately
+rounded product residuals, overflow, and underflow have their own expectations.
+
+Bounded rectangular properties use inner lengths 0 through 17 and 31, 32, 33:
+`A[r,k] = s_r * k/4`, `B[k,c] = t_c * (2k-1)/8`, with `k` starting at one,
+`s = [1,-2,3]`, and `t = [1,-1,2,4]`. The independent output is
+`s_r * t_c * (2 * sum(k^2) - sum(k)) / 32`. Products and partial sums are
+exact multiples of `1/32` with absolute numerator sums below `2^19`.
+Identity, basis-vector, sign, and power-of-two transformations are checked
+only on bounded exact inputs. Tests also cover output ordering, independent
+output ownership, per-output special values, structural validation before
+allocation, and zero axes paired with `usize::MAX` without large allocations.
+
 Regenerate and check the fixtures from the repository root with Python 3.7 or
 newer; no Python packages are needed:
 

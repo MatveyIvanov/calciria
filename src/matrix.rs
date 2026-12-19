@@ -3,10 +3,12 @@ use std::ops::{Index, IndexMut};
 use crate::error::{MatrixAccessError, MatrixConstructionError};
 #[cfg(feature = "linalg")]
 use crate::{
-    ComparisonTolerance, buffer, comparison,
+    ComparisonTolerance, DotAccumulation, Vector, buffer, comparison,
     error::{
         AllocationError, MatrixArithmeticError, MatrixComparisonError, MatrixInitializationError,
+        MatrixProductError, MatrixVectorProductError,
     },
+    reduction,
 };
 
 /// An owning matrix with fixed dimensions and zero-based coordinates.
@@ -254,6 +256,304 @@ impl<T> Matrix<T> {
 
 #[cfg(feature = "linalg")]
 impl Matrix<f64> {
+    /// Multiplies this matrix by `other` into a new owned matrix.
+    ///
+    /// Requires `linalg`. An `m x k` matrix times a `k x n` matrix produces an
+    /// `m x n` result. Uses [`matmul_using`](Self::matmul_using) with
+    /// [`DotAccumulation::Compensated`]; see that method for the numerical,
+    /// allocation, and empty-shape contracts. Both inputs remain unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MatrixProductError::ShapeMismatch`] for incompatible inner
+    /// dimensions, then [`MatrixProductError::SizeOverflow`] if the output
+    /// element count overflows, then [`MatrixProductError::Allocation`] if
+    /// creating the output buffer fails.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::Matrix;
+    ///
+    /// let left = Matrix::from_vec(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?;
+    /// let right = Matrix::from_vec(3, 2, vec![7.0, 8.0, 9.0, 10.0, 11.0, 12.0])?;
+    /// assert_eq!(left.matmul(&right)?, Matrix::from_vec(2, 2, vec![58.0, 64.0, 139.0, 154.0])?);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// Numerical products are available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::Matrix;
+    /// let matrix = Matrix::from_vec(1, 1, vec![2_i32]).unwrap();
+    /// let result = matrix.matmul(&matrix);
+    /// ```
+    ///
+    /// A vector operand uses [`matvec`](Self::matvec).
+    ///
+    /// ```compile_fail,E0308
+    /// use calciria::{Matrix, Vector};
+    /// let matrix = Matrix::from_vec(1, 1, vec![2.0_f64]).unwrap();
+    /// let vector = Vector::from_vec(vec![3.0_f64]);
+    /// let result = matrix.matmul(&vector);
+    /// ```
+    pub fn matmul(&self, other: &Self) -> Result<Self, MatrixProductError> {
+        self.matmul_using(other, DotAccumulation::default())
+    }
+
+    /// Multiplies matrices using the selected dot-product accumulation.
+    ///
+    /// Requires `linalg`. Input shapes `m x k` and `k x n` produce an `m x n`
+    /// owned result. Both inputs remain unchanged on success and error.
+    /// Each output is the dot product of its left row and right column, with
+    /// separately rounded `f64` products and no fused multiply-add.
+    ///
+    /// [`DotAccumulation::Compensated`] visits the inner index in ascending
+    /// order, using Neumaier's main sum and correction. A non-finite product,
+    /// main sum, or correction permanently discards the correction; subsequent
+    /// products use ordinary left-to-right addition from the current main sum.
+    /// Otherwise the final ordinary addition of sum and correction can overflow.
+    /// Product rounding and underflow are not repaired, and intermediate overflow
+    /// can lose a finite mathematical result. Correct rounding and small relative
+    /// error under arbitrary cancellation are not guaranteed.
+    ///
+    /// [`DotAccumulation::Uncompensated`] uses ordinary additions without a
+    /// correction. Grouping is an implementation detail. Without intermediate
+    /// overflow or underflow, its absolute error is bounded by
+    /// `gamma_k * sum(abs(exact_products))`, where `gamma_k = k*u/(1-k*u)` and
+    /// `u = 2^-53`, provided `k*u < 1`.
+    ///
+    /// All `f64` inputs are accepted. NaN propagates within each output, including
+    /// `infinity * 0`; opposite infinite contributions give NaN. Overflow may
+    /// produce infinity without an error. Empty inner dimensions produce positive
+    /// zeros. NaN payloads, NaN signs, and result bits across platforms are not
+    /// guaranteed.
+    ///
+    /// Takes O(m*n*(k+1)) time and O(m*n) new element storage. Only the output
+    /// buffer is allocated; right columns are read directly. Zero-element outputs
+    /// retain both dimensions, take constant time, and need no element storage.
+    ///
+    /// # Errors
+    ///
+    /// Checks input compatibility first, returning
+    /// [`MatrixProductError::ShapeMismatch`] even for empty outputs. Next checks
+    /// the output element count, returning [`MatrixProductError::SizeOverflow`]
+    /// if `m*n` exceeds `usize::MAX`. Finally validates the output layout and
+    /// reserves it fallibly, returning [`MatrixProductError::Allocation`] on
+    /// failure. Numerical evaluation starts only after these checks.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::{DotAccumulation, Matrix};
+    ///
+    /// let left = Matrix::from_vec(1, 3, vec![1.0, 2.0, 3.0])?;
+    /// let right = Matrix::from_vec(3, 1, vec![4.0, -5.0, 6.0])?;
+    /// for mode in [DotAccumulation::Compensated, DotAccumulation::Uncompensated] {
+    ///     assert_eq!(left.matmul_using(&right, mode)?[(0, 0)], 12.0);
+    /// }
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// Numerical products are available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::{DotAccumulation, Matrix};
+    /// let matrix = Matrix::from_vec(1, 1, vec![2_i32]).unwrap();
+    /// let result = matrix.matmul_using(&matrix, DotAccumulation::Compensated);
+    /// ```
+    ///
+    /// Norm algorithms cannot select matrix-product accumulation.
+    ///
+    /// ```compile_fail,E0308
+    /// use calciria::{Matrix, NormAlgorithm};
+    /// let matrix = Matrix::from_vec(1, 1, vec![2.0_f64]).unwrap();
+    /// let result = matrix.matmul_using(&matrix, NormAlgorithm::Scaled);
+    /// ```
+    pub fn matmul_using(
+        &self,
+        other: &Self,
+        accumulation: DotAccumulation,
+    ) -> Result<Self, MatrixProductError> {
+        if self.cols != other.rows {
+            return Err(MatrixProductError::ShapeMismatch {
+                left_rows: self.rows,
+                left_cols: self.cols,
+                right_rows: other.rows,
+                right_cols: other.cols,
+            });
+        }
+        let count = self
+            .rows
+            .checked_mul(other.cols)
+            .ok_or(MatrixProductError::SizeOverflow {
+                rows: self.rows,
+                cols: other.cols,
+            })?;
+        let mut elements = buffer::with_capacity(count)?;
+        if self.cols == 0 {
+            elements.resize(count, 0.0);
+        } else if count != 0 {
+            match accumulation {
+                DotAccumulation::Compensated => {
+                    for row in self.elements.chunks_exact(self.cols) {
+                        for col in 0..other.cols {
+                            elements.push(reduction::compensated_dot(row, |inner| {
+                                other.elements[inner * other.cols + col]
+                            }));
+                        }
+                    }
+                }
+                DotAccumulation::Uncompensated => {
+                    for row in self.elements.chunks_exact(self.cols) {
+                        for col in 0..other.cols {
+                            elements.push(reduction::uncompensated_dot_by(row, |inner| {
+                                other.elements[inner * other.cols + col]
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(Self {
+            rows: self.rows,
+            cols: other.cols,
+            elements,
+        })
+    }
+
+    /// Multiplies this matrix by a vector into a new owned vector.
+    ///
+    /// Requires `linalg`. An `m x k` matrix times a length-`k` vector produces a
+    /// length-`m` result. Uses [`matvec_using`](Self::matvec_using) with
+    /// [`DotAccumulation::Compensated`]; see that method for the numerical,
+    /// allocation, and empty-shape contracts. Both inputs remain unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MatrixVectorProductError::ShapeMismatch`] for incompatible
+    /// dimensions before attempting to allocate. Output allocation failures return
+    /// [`MatrixVectorProductError::Allocation`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::{Matrix, Vector};
+    ///
+    /// let matrix = Matrix::from_vec(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0])?;
+    /// let vector = Vector::from_vec(vec![2.0, -1.0, 3.0]);
+    /// assert_eq!(matrix.matvec(&vector)?, Vector::from_vec(vec![9.0, 21.0]));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// Numerical products are available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::{Matrix, Vector};
+    /// let matrix = Matrix::from_vec(1, 1, vec![2_i32]).unwrap();
+    /// let vector = Vector::from_vec(vec![3_i32]);
+    /// let result = matrix.matvec(&vector);
+    /// ```
+    ///
+    /// A matrix operand uses [`matmul`](Self::matmul).
+    ///
+    /// ```compile_fail,E0308
+    /// use calciria::Matrix;
+    /// let matrix = Matrix::from_vec(1, 1, vec![2.0_f64]).unwrap();
+    /// let result = matrix.matvec(&matrix);
+    /// ```
+    pub fn matvec(&self, other: &Vector<f64>) -> Result<Vector<f64>, MatrixVectorProductError> {
+        self.matvec_using(other, DotAccumulation::default())
+    }
+
+    /// Multiplies a matrix by a vector using the selected accumulation.
+    ///
+    /// Requires `linalg`. An `m x k` matrix and length-`k` vector produce a new
+    /// length-`m` vector. Each output is its matrix row's dot product with the
+    /// vector. Uses the same separately rounded products, compensation, fallback,
+    /// uncompensated error bound, and special-value behavior as
+    /// [`matmul_using`](Self::matmul_using), with the same inner dimension `k`.
+    ///
+    /// Inputs remain unchanged on success and error. Takes O(m*(k+1)) time and
+    /// O(m) new element storage, allocating only the output. Zero output length
+    /// takes constant time without visiting inputs or allocating element storage.
+    /// An empty inner dimension produces `m` positive zeros.
+    ///
+    /// # Errors
+    ///
+    /// Checks the matrix column count against the vector length first, returning
+    /// [`MatrixVectorProductError::ShapeMismatch`] on mismatch, even with no
+    /// output rows. Then validates and reserves the output buffer fallibly;
+    /// failures return [`MatrixVectorProductError::Allocation`]. Numerical
+    /// evaluation starts only after these checks.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use calciria::{DotAccumulation, Matrix, Vector};
+    ///
+    /// let matrix = Matrix::from_vec(2, 2, vec![1.0, 2.0, 3.0, 4.0])?;
+    /// let vector = Vector::from_vec(vec![5.0, -1.0]);
+    /// for mode in [DotAccumulation::Compensated, DotAccumulation::Uncompensated] {
+    ///     assert_eq!(matrix.matvec_using(&vector, mode)?, Vector::from_vec(vec![3.0, 11.0]));
+    /// }
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// Numerical products are available only for `f64`.
+    ///
+    /// ```compile_fail,E0599
+    /// use calciria::{DotAccumulation, Matrix, Vector};
+    /// let matrix = Matrix::from_vec(1, 1, vec![2_i32]).unwrap();
+    /// let vector = Vector::from_vec(vec![3_i32]);
+    /// let result = matrix.matvec_using(&vector, DotAccumulation::Compensated);
+    /// ```
+    ///
+    /// Norm algorithms cannot select matrix-vector accumulation.
+    ///
+    /// ```compile_fail,E0308
+    /// use calciria::{Matrix, NormAlgorithm, Vector};
+    /// let matrix = Matrix::from_vec(1, 1, vec![2.0_f64]).unwrap();
+    /// let vector = Vector::from_vec(vec![3.0_f64]);
+    /// let result = matrix.matvec_using(&vector, NormAlgorithm::Scaled);
+    /// ```
+    pub fn matvec_using(
+        &self,
+        other: &Vector<f64>,
+        accumulation: DotAccumulation,
+    ) -> Result<Vector<f64>, MatrixVectorProductError> {
+        if self.cols != other.len() {
+            return Err(MatrixVectorProductError::ShapeMismatch {
+                matrix_rows: self.rows,
+                matrix_cols: self.cols,
+                vector_len: other.len(),
+            });
+        }
+        let mut elements = buffer::with_capacity(self.rows)?;
+        if self.cols == 0 {
+            elements.resize(self.rows, 0.0);
+        } else {
+            let right = other.as_slice();
+            match accumulation {
+                DotAccumulation::Compensated => {
+                    elements.extend(
+                        self.elements
+                            .chunks_exact(self.cols)
+                            .map(|row| reduction::compensated_dot(row, |inner| right[inner])),
+                    );
+                }
+                DotAccumulation::Uncompensated => {
+                    elements.extend(
+                        self.elements
+                            .chunks_exact(self.cols)
+                            .map(|row| reduction::uncompensated_dot(row, right)),
+                    );
+                }
+            }
+        }
+        Ok(Vector::from_vec(elements))
+    }
+
     /// Adds corresponding elements into a new owned result.
     ///
     /// Requires `linalg`. The result retains the input dimensions. Inputs remain
@@ -1176,6 +1476,379 @@ mod arithmetic_tests {
                 assert!(output.elements.is_empty());
                 assert_eq!(output.elements.capacity(), 0);
             }
+        }
+    }
+}
+
+#[cfg(all(test, feature = "linalg"))]
+mod product_tests {
+    use super::*;
+
+    const MODES: [DotAccumulation; 2] =
+        [DotAccumulation::Compensated, DotAccumulation::Uncompensated];
+
+    fn assert_values(actual: &[f64], expected: &[f64]) {
+        assert_eq!(actual.len(), expected.len());
+        for (index, (&actual, &expected)) in actual.iter().zip(expected).enumerate() {
+            if expected.is_nan() {
+                assert!(actual.is_nan(), "element {index}");
+            } else {
+                assert_eq!(actual.to_bits(), expected.to_bits(), "element {index}");
+            }
+        }
+    }
+
+    #[test]
+    fn products_preserve_rectangular_coordinate_order() {
+        let left = Matrix::from_vec(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+        let right = Matrix::from_vec(3, 2, vec![7.0, 8.0, 9.0, 10.0, 11.0, 12.0]).unwrap();
+        let vector = Vector::from_vec(vec![2.0, -1.0, 3.0]);
+        for mode in MODES {
+            let product = left.matmul_using(&right, mode).unwrap();
+            assert_eq!((product.rows, product.cols), (2, 2));
+            assert_values(&product.elements, &[58.0, 64.0, 139.0, 154.0]);
+            assert_eq!(
+                left.matvec_using(&vector, mode).unwrap(),
+                Vector::from_vec(vec![9.0, 21.0])
+            );
+        }
+    }
+
+    #[test]
+    fn matrix_products_are_not_commutative() {
+        let left = Matrix::from_vec(2, 2, vec![1.0, 2.0, 0.0, 1.0]).unwrap();
+        let right = Matrix::from_vec(2, 2, vec![1.0, 0.0, 3.0, 1.0]).unwrap();
+        for mode in MODES {
+            assert_values(
+                &left.matmul_using(&right, mode).unwrap().elements,
+                &[7.0, 2.0, 3.0, 1.0],
+            );
+            assert_values(
+                &right.matmul_using(&left, mode).unwrap().elements,
+                &[1.0, 2.0, 3.0, 7.0],
+            );
+        }
+    }
+
+    #[test]
+    fn products_cover_every_accumulator_tail_with_exact_dyadics() {
+        for inner in (0..=17).chain(31..=33) {
+            let left = Matrix::from_vec(
+                2,
+                inner,
+                (0..2)
+                    .flat_map(|row| (0..inner).map(move |k| (row + 1) as f64 * k as f64 / 4.0))
+                    .collect(),
+            )
+            .unwrap();
+            let right = Matrix::from_vec(
+                inner,
+                3,
+                (0..inner)
+                    .flat_map(|k| {
+                        (0..3).map(move |col| (col + 1) as f64 * (2 * k as i64 - 1) as f64 / 8.0)
+                    })
+                    .collect(),
+            )
+            .unwrap();
+            let vector = Vector::from_vec(
+                (0..inner)
+                    .map(|k| (2 * k as i64 - 1) as f64 / 8.0)
+                    .collect(),
+            );
+            let n = inner as i64;
+            let sum_k = n * (n - 1) / 2;
+            let sum_k_squared = n * (n - 1) * (2 * n - 1) / 6;
+            let reference = (2 * sum_k_squared - sum_k) as f64 / 32.0;
+            for mode in MODES {
+                let product = left.matmul_using(&right, mode).unwrap();
+                let output = left.matvec_using(&vector, mode).unwrap();
+                for row in 0..2 {
+                    assert_eq!(output[row], (row + 1) as f64 * reference);
+                    for col in 0..3 {
+                        assert_eq!(
+                            product[(row, col)],
+                            ((row + 1) * (col + 1)) as f64 * reference
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn zero_output_shapes_preserve_extreme_axes() {
+        for mode in MODES {
+            for (rows, inner, cols) in [(0, 0, usize::MAX), (usize::MAX, 0, 0), (0, usize::MAX, 0)]
+            {
+                let left = Matrix::from_vec(rows, inner, vec![]).unwrap();
+                let right = Matrix::from_vec(inner, cols, vec![]).unwrap();
+                let output = left.matmul_using(&right, mode).unwrap();
+                assert_eq!((output.rows, output.cols), (rows, cols));
+                assert!(output.is_empty());
+            }
+            let matrix = Matrix::from_vec(0, 2, vec![]).unwrap();
+            assert!(
+                matrix
+                    .matvec_using(&Vector::from_vec(vec![f64::NAN, f64::INFINITY]), mode)
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+    }
+
+    #[test]
+    fn empty_inner_dimension_produces_positive_zeros() {
+        let left = Matrix::from_vec(3, 0, vec![]).unwrap();
+        let right = Matrix::from_vec(0, 2, vec![]).unwrap();
+        for mode in MODES {
+            let output = left.matmul_using(&right, mode).unwrap();
+            assert_eq!((output.rows, output.cols), (3, 2));
+            assert_values(&output.elements, &[0.0; 6]);
+            let output = left.matvec_using(&Vector::from_vec(vec![]), mode).unwrap();
+            assert_eq!(output.len(), 3);
+            for index in 0..3 {
+                assert_eq!(output[index].to_bits(), 0.0_f64.to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn matrix_product_checks_compatibility_before_output_sizes_and_values() {
+        for mode in MODES {
+            let left = Matrix::from_vec(usize::MAX, 0, vec![]).unwrap();
+            let right = Matrix::from_vec(1, 2, vec![f64::NAN, f64::INFINITY]).unwrap();
+            assert!(matches!(
+                left.matmul_using(&right, mode),
+                Err(MatrixProductError::ShapeMismatch {
+                    left_rows: usize::MAX,
+                    left_cols: 0,
+                    right_rows: 1,
+                    right_cols: 2,
+                })
+            ));
+            let left = Matrix::from_vec(0, 1, vec![]).unwrap();
+            let right = Matrix::from_vec(2, 0, vec![]).unwrap();
+            assert!(matches!(
+                left.matmul_using(&right, mode),
+                Err(MatrixProductError::ShapeMismatch {
+                    left_rows: 0,
+                    left_cols: 1,
+                    right_rows: 2,
+                    right_cols: 0,
+                })
+            ));
+        }
+    }
+
+    #[test]
+    fn matrix_vector_checks_compatibility_before_output_layout_and_values() {
+        for mode in MODES {
+            let matrix = Matrix::from_vec(usize::MAX, 0, vec![]).unwrap();
+            let vector = Vector::from_vec(vec![f64::NAN]);
+            assert!(matches!(
+                matrix.matvec_using(&vector, mode),
+                Err(MatrixVectorProductError::ShapeMismatch {
+                    matrix_rows: usize::MAX,
+                    matrix_cols: 0,
+                    vector_len: 1,
+                })
+            ));
+            let matrix = Matrix::from_vec(0, 2, vec![]).unwrap();
+            assert!(matches!(
+                matrix.matvec_using(&vector, mode),
+                Err(MatrixVectorProductError::ShapeMismatch {
+                    matrix_rows: 0,
+                    matrix_cols: 2,
+                    vector_len: 1,
+                })
+            ));
+            assert!(vector[0].is_nan());
+        }
+    }
+
+    #[test]
+    fn matrix_product_rejects_output_count_overflow() {
+        let left = Matrix::from_vec(usize::MAX, 0, vec![]).unwrap();
+        let right = Matrix::from_vec(0, 2, vec![]).unwrap();
+        for mode in MODES {
+            assert!(matches!(
+                left.matmul_using(&right, mode),
+                Err(MatrixProductError::SizeOverflow {
+                    rows: usize::MAX,
+                    cols: 2,
+                })
+            ));
+        }
+    }
+
+    #[test]
+    fn products_reject_unrepresentable_layout_before_reservation() {
+        let count = isize::MAX as usize / size_of::<f64>() + 1;
+        let left = Matrix::from_vec(count, 0, vec![]).unwrap();
+        let right = Matrix::from_vec(0, 1, vec![]).unwrap();
+        for mode in MODES {
+            assert!(
+                matches!(left.matmul_using(&right, mode), Err(MatrixProductError::Allocation {
+                source: AllocationError::BufferTooLarge {element_count, element_size},
+            }) if element_count == count && element_size == size_of::<f64>())
+            );
+            assert!(
+                matches!(left.matvec_using(&Vector::from_vec(vec![]), mode), Err(MatrixVectorProductError::Allocation {
+                source: AllocationError::BufferTooLarge {element_count, element_size},
+            }) if element_count == count && element_size == size_of::<f64>())
+            );
+        }
+    }
+
+    #[test]
+    fn compensated_products_recover_small_contributions_in_inner_order() {
+        let left = Matrix::from_vec(2, 3, vec![1e16, 1.0, -1e16, -1e16, 2.0, 1e16]).unwrap();
+        let right = Matrix::from_vec(3, 2, vec![1.0, 2.0, 1.0, 2.0, 1.0, 2.0]).unwrap();
+        let vector = Vector::from_vec(vec![1.0; 3]);
+        assert_values(
+            &left.matmul(&right).unwrap().elements,
+            &[1.0, 2.0, 2.0, 4.0],
+        );
+        assert_eq!(
+            left.matvec(&vector).unwrap(),
+            Vector::from_vec(vec![1.0, 2.0])
+        );
+    }
+
+    #[test]
+    fn compensated_products_keep_permanent_fallback_and_later_nan() {
+        let left = Matrix::from_vec(
+            2,
+            4,
+            vec![1e308, 1e308, -1e308, 0.0, 1e308, 1e308, -1e308, f64::NAN],
+        )
+        .unwrap();
+        let right = Matrix::from_vec(4, 1, vec![1.0; 4]).unwrap();
+        let vector = Vector::from_vec(vec![1.0; 4]);
+        assert_values(
+            &left.matmul(&right).unwrap().elements,
+            &[f64::INFINITY, f64::NAN],
+        );
+        let output = left.matvec(&vector).unwrap();
+        assert_eq!(output[0], f64::INFINITY);
+        assert!(output[1].is_nan());
+    }
+
+    #[test]
+    fn products_do_not_recover_rounded_product_residuals() {
+        let delta = 2.0_f64.powi(-52);
+        let left = Matrix::from_vec(1, 2, vec![1.0 + delta, -1.0]).unwrap();
+        let right = Matrix::from_vec(2, 1, vec![1.0 - delta, 1.0]).unwrap();
+        let vector = Vector::from_vec(vec![1.0 - delta, 1.0]);
+        for mode in MODES {
+            assert_eq!(
+                left.matmul_using(&right, mode).unwrap()[(0, 0)].to_bits(),
+                0.0_f64.to_bits()
+            );
+            assert_eq!(
+                left.matvec_using(&vector, mode).unwrap()[0].to_bits(),
+                0.0_f64.to_bits()
+            );
+        }
+    }
+
+    #[test]
+    fn products_propagate_special_values_per_output_without_zero_shortcuts() {
+        let left = Matrix::from_vec(2, 2, vec![1.0, 0.0, f64::INFINITY, 1.0]).unwrap();
+        let right = Matrix::from_vec(2, 3, vec![2.0, 0.0, 1.0, 3.0, 1.0, f64::NAN]).unwrap();
+        for mode in MODES {
+            assert_values(
+                &left.matmul_using(&right, mode).unwrap().elements,
+                &[2.0, 0.0, f64::NAN, f64::INFINITY, f64::NAN, f64::NAN],
+            );
+            let output = left
+                .matvec_using(&Vector::from_vec(vec![0.0, 1.0]), mode)
+                .unwrap();
+            assert_eq!(output[0].to_bits(), 0.0_f64.to_bits());
+            assert!(output[1].is_nan());
+            let opposing = Matrix::from_vec(1, 2, vec![f64::INFINITY, f64::NEG_INFINITY]).unwrap();
+            assert!(
+                opposing
+                    .matmul_using(&Matrix::from_vec(2, 1, vec![1.0, 1.0]).unwrap(), mode)
+                    .unwrap()[(0, 0)]
+                    .is_nan()
+            );
+            assert!(
+                opposing
+                    .matvec_using(&Vector::from_vec(vec![1.0, 1.0]), mode)
+                    .unwrap()[0]
+                    .is_nan()
+            );
+        }
+    }
+
+    #[test]
+    fn products_accept_overflow_underflow_and_signed_zero() {
+        for mode in MODES {
+            for (left, right, expected) in [
+                (f64::MAX, 2.0, f64::INFINITY),
+                (f64::from_bits(1), 0.5, 0.0),
+                (-0.0, 1.0, 0.0),
+            ] {
+                let matrix = Matrix::from_vec(1, 1, vec![left]).unwrap();
+                let rhs = Matrix::from_vec(1, 1, vec![right]).unwrap();
+                assert_eq!(
+                    matrix.matmul_using(&rhs, mode).unwrap()[(0, 0)].to_bits(),
+                    expected.to_bits()
+                );
+                assert_eq!(
+                    matrix
+                        .matvec_using(&Vector::from_vec(vec![right]), mode)
+                        .unwrap()[0]
+                        .to_bits(),
+                    expected.to_bits()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn product_defaults_match_compensated_selection() {
+        for first in [1.0, 1e16, f64::INFINITY, f64::NAN] {
+            let left = Matrix::from_vec(1, 3, vec![first, 1.0, -first]).unwrap();
+            let right = Matrix::from_vec(3, 1, vec![1.0; 3]).unwrap();
+            let vector = Vector::from_vec(vec![1.0; 3]);
+            let expected = left
+                .matmul_using(&right, DotAccumulation::Compensated)
+                .unwrap();
+            assert_values(&left.matmul(&right).unwrap().elements, &expected.elements);
+            let expected = left
+                .matvec_using(&vector, DotAccumulation::Compensated)
+                .unwrap();
+            assert_values(&[left.matvec(&vector).unwrap()[0]], &[expected[0]]);
+        }
+    }
+
+    #[test]
+    fn products_own_independent_results_and_preserve_inputs() {
+        let left = Matrix::from_vec(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+        let right = Matrix::from_vec(2, 2, vec![5.0, 6.0, 7.0, 8.0]).unwrap();
+        let vector = Vector::from_vec(vec![5.0, 6.0]);
+        for mode in MODES {
+            let mut product = left.matmul_using(&right, mode).unwrap();
+            let mut output = left.matvec_using(&vector, mode).unwrap();
+            product[(0, 0)] = 99.0;
+            output[0] = 88.0;
+            assert_values(&left.elements, &[1.0, 2.0, 3.0, 4.0]);
+            assert_values(&right.elements, &[5.0, 6.0, 7.0, 8.0]);
+            assert_eq!(vector, Vector::from_vec(vec![5.0, 6.0]));
+            assert_values(&product.elements, &[99.0, 22.0, 43.0, 50.0]);
+            assert_eq!(output, Vector::from_vec(vec![88.0, 39.0]));
+            assert!(
+                left.matmul_using(&Matrix::from_vec(1, 1, vec![f64::NAN]).unwrap(), mode)
+                    .is_err()
+            );
+            assert!(
+                left.matvec_using(&Vector::from_vec(vec![f64::NAN]), mode)
+                    .is_err()
+            );
+            assert_values(&left.elements, &[1.0, 2.0, 3.0, 4.0]);
         }
     }
 }

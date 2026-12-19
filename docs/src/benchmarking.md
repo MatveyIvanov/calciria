@@ -189,6 +189,44 @@ norm is doing numerically different work. The
 [reduction contract](vector-reductions.md) specifies Calciria's guarantees and
 limits.
 
+### Matrix and matrix-vector products
+
+`benches/support/products.rs` measures complete allocating calls for both
+Calciria accumulation choices and pinned nalgebra 0.33.3. Matrix workloads
+use `(m,k,n)` shapes `(4,4,4)`, `(24,40,16)`, and `(128,128,128)`.
+Matrix-vector workloads use `(m,k)` shapes `(4,4)`, `(32,64)`, and `(256,256)`.
+Labels `calciria` and `calciria_uncompensated` measure the default method and
+explicit `Uncompensated` variant. Explicit enums and input references pass
+through `black_box`, including runtime strategy selection.
+
+Zero-based logical inputs are `A[r,j] = (r+j-3)/8`,
+`B[j,c] = (2j-c+1)/16`, and `x[j] = (2j+1)/16`. Define `a=r-3`, `b=1-c`,
+`S1=k(k-1)/2`, and `S2=k(k-1)(2k-1)/6`. Each independent matrix-product
+reference is `[kab + (2a+b)S1 + 2S2]/128`; matrix-vector references use `b=1`.
+The absolute sum of integer product numerators stays below `2^26` in these
+workloads. All products, partial sums, and outputs are exactly representable,
+so every output is checked with zero tolerance outside timing. Input
+preservation is checked there as well.
+
+Inputs have matching logical values in each library's native layout:
+row-major for Calciria and column-major for nalgebra. Input construction and
+layout conversion are outside timing; output allocation and computation are
+inside. Results retain each library's native output layout. This compares
+complete native operations with different traversal and layout costs.
+`iter_batched` with `NumIterations(16)` drops returned outputs outside timing,
+retaining at most 2 MiB of matrix output elements or 32 KiB of vector output
+elements at once. Throughput counts scalar product terms (`mkn` or `mk`),
+not floating-point instructions.
+
+For the rectangular and larger dynamic matrix products, nalgebra dispatches
+to matrixmultiply's packed multiplication kernel. Its packing allocation and
+copies are part of the measured public call. Small products and matrix-vector
+products use nalgebra's column-wise fallback. Calciria traverses input rows
+and columns directly and allocates output storage only. Both libraries execute
+single-threaded with the selected dependency features; these cases include
+algorithm and layout differences as well as accumulation safeguards.
+[nalgebra 0.33.3 multiplication](https://github.com/dimforge/nalgebra/blob/v0.33.3/src/base/blas_uninit.rs)
+
 ## Running and retaining measurements
 
 Build and run the correctness checks for the benchmark workloads without
@@ -201,7 +239,8 @@ cargo bench --locked --features linalg --bench containers -- --test
 
 The minimal configuration runs six indexed-scan cases. Enabling `linalg` adds
 26 initialization and transpose cases, 56 approximate-comparison cases,
-42 arithmetic cases, and 48 vector-reduction cases (178 cases in total).
+42 arithmetic cases, 48 vector-reduction cases, and 18 matrix-product cases
+(196 cases in total).
 Both configurations run in the
 existing compiler/platform CI matrix, including
 the MSRV. Regular CI does not collect timing measurements or gate on elapsed

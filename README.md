@@ -8,7 +8,8 @@ also support zero and identity initialization, owned transpose, and approximate
 comparison with validated tolerances, addition, subtraction, and scalar
 multiplication. Vectors provide compensated dot products and scaled Euclidean
 norms without allocation. Explicit algorithm enums also select uncompensated
-dot products and unscaled norms. See the
+dot products and unscaled norms. Checked matrix and matrix-vector products
+use the same accumulation choices and allocate new owned results. See the
 [v0.1 scope](docs/src/overview.md).
 
 Calciria is designed around generic owning containers, explicit ownership and
