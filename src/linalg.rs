@@ -26,3 +26,8 @@
 //!
 //! Numerical output buffers use fallible reservation and report failures through
 //! typed errors. Transpose preserves the source and accepts all `f64` values.
+//!
+//! - [`Matrix::matmul`](crate::Matrix::matmul) computes a matrix product.
+//! - [`Matrix::matvec`](crate::Matrix::matvec) computes a matrix-vector product.
+//!   Both return new owned results and default to compensated accumulation.
+//!   Their `_using` variants select a [`DotAccumulation`](crate::DotAccumulation).

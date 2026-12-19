@@ -806,6 +806,166 @@ impl fmt::Display for VectorDotProductError {
 #[cfg(feature = "linalg")]
 impl Error for VectorDotProductError {}
 
+/// A failure in [`Matrix::matmul`](crate::Matrix::matmul) or its `_using` variant.
+///
+/// Requires `linalg`. Structural errors have no source. Allocation errors expose
+/// [`AllocationError`] and retain any underlying reservation failure.
+/// Dimensions in a shape mismatch describe the supplied operands.
+///
+/// Downstream matches need a wildcard arm for future variants.
+///
+/// ```
+/// use calciria::error::MatrixProductError;
+/// let error = MatrixProductError::ShapeMismatch { left_rows: 2, left_cols: 3, right_rows: 4, right_cols: 5 };
+/// match error {
+///     MatrixProductError::ShapeMismatch { .. } => {},
+///     MatrixProductError::SizeOverflow { .. } => {},
+///     MatrixProductError::Allocation { source } => panic!("allocation failed: {source}"),
+///     _ => panic!("unexpected product error"),
+/// }
+/// ```
+///
+/// ```compile_fail,E0004
+/// use calciria::error::MatrixProductError;
+/// let error = MatrixProductError::ShapeMismatch { left_rows: 2, left_cols: 3, right_rows: 4, right_cols: 5 };
+/// match error {
+///     MatrixProductError::ShapeMismatch { .. } => {},
+///     MatrixProductError::SizeOverflow { .. } => {},
+///     MatrixProductError::Allocation { source } => panic!("allocation failed: {source}"),
+/// }
+/// ```
+#[cfg(feature = "linalg")]
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum MatrixProductError {
+    /// The inner dimensions do not agree.
+    ShapeMismatch {
+        left_rows: usize,
+        left_cols: usize,
+        right_rows: usize,
+        right_cols: usize,
+    },
+    /// The output element count exceeds `usize::MAX`; dimensions describe the result.
+    SizeOverflow { rows: usize, cols: usize },
+    /// The result buffer could not be created.
+    Allocation { source: AllocationError },
+}
+
+#[cfg(feature = "linalg")]
+impl fmt::Display for MatrixProductError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ShapeMismatch {
+                left_rows,
+                left_cols,
+                right_rows,
+                right_cols,
+            } => write!(
+                formatter,
+                "cannot multiply a {left_rows} x {left_cols} matrix by a {right_rows} x {right_cols} matrix"
+            ),
+            Self::SizeOverflow { rows, cols } => write!(
+                formatter,
+                "the number of elements for a {rows} x {cols} product exceeds usize::MAX"
+            ),
+            Self::Allocation { source } => write!(formatter, "matrix product failed: {source}"),
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl Error for MatrixProductError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::ShapeMismatch { .. } | Self::SizeOverflow { .. } => None,
+            Self::Allocation { source } => Some(source),
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl From<AllocationError> for MatrixProductError {
+    fn from(source: AllocationError) -> Self {
+        Self::Allocation { source }
+    }
+}
+
+/// A failure in [`Matrix::matvec`](crate::Matrix::matvec) or its `_using` variant.
+///
+/// Requires `linalg`. Structural errors have no source. Allocation errors expose
+/// [`AllocationError`] and retain any underlying reservation failure.
+/// Dimensions in a shape mismatch describe the supplied operands.
+///
+/// Downstream matches need a wildcard arm for future variants.
+///
+/// ```
+/// use calciria::error::MatrixVectorProductError;
+/// let error = MatrixVectorProductError::ShapeMismatch { matrix_rows: 2, matrix_cols: 3, vector_len: 4 };
+/// match error {
+///     MatrixVectorProductError::ShapeMismatch { .. } => {},
+///     MatrixVectorProductError::Allocation { source } => panic!("allocation failed: {source}"),
+///     _ => panic!("unexpected product error"),
+/// }
+/// ```
+///
+/// ```compile_fail,E0004
+/// use calciria::error::MatrixVectorProductError;
+/// let error = MatrixVectorProductError::ShapeMismatch { matrix_rows: 2, matrix_cols: 3, vector_len: 4 };
+/// match error {
+///     MatrixVectorProductError::ShapeMismatch { .. } => {},
+///     MatrixVectorProductError::Allocation { source } => panic!("allocation failed: {source}"),
+/// }
+/// ```
+#[cfg(feature = "linalg")]
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum MatrixVectorProductError {
+    /// The inner dimensions do not agree.
+    ShapeMismatch {
+        matrix_rows: usize,
+        matrix_cols: usize,
+        vector_len: usize,
+    },
+    /// The result buffer could not be created.
+    Allocation { source: AllocationError },
+}
+
+#[cfg(feature = "linalg")]
+impl fmt::Display for MatrixVectorProductError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ShapeMismatch {
+                matrix_rows,
+                matrix_cols,
+                vector_len,
+            } => write!(
+                formatter,
+                "cannot multiply a {matrix_rows} x {matrix_cols} matrix by a vector of length {vector_len}"
+            ),
+            Self::Allocation { source } => {
+                write!(formatter, "matrix-vector product failed: {source}")
+            }
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl Error for MatrixVectorProductError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::ShapeMismatch { .. } => None,
+            Self::Allocation { source } => Some(source),
+        }
+    }
+}
+
+#[cfg(feature = "linalg")]
+impl From<AllocationError> for MatrixVectorProductError {
+    fn from(source: AllocationError) -> Self {
+        Self::Allocation { source }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error;
@@ -1150,5 +1310,103 @@ mod dot_product_tests {
         let message = error.to_string();
         assert!(message.contains("17"));
         assert!(message.contains("29"));
+    }
+}
+
+#[cfg(all(test, feature = "linalg"))]
+mod product_error_tests {
+    use super::{AllocationError, MatrixProductError, MatrixVectorProductError};
+    use std::error::Error;
+
+    #[test]
+    fn structural_errors_expose_dimensions_without_sources() {
+        let shape = MatrixProductError::ShapeMismatch {
+            left_rows: 17,
+            left_cols: 19,
+            right_rows: 23,
+            right_cols: 29,
+        };
+        let overflow = MatrixProductError::SizeOverflow {
+            rows: usize::MAX,
+            cols: 2,
+        };
+        let vector = MatrixVectorProductError::ShapeMismatch {
+            matrix_rows: 31,
+            matrix_cols: 37,
+            vector_len: 41,
+        };
+        for (error, fields) in [
+            (&shape as &dyn Error, vec![17, 19, 23, 29]),
+            (&overflow as &dyn Error, vec![usize::MAX, 2]),
+            (&vector as &dyn Error, vec![31, 37, 41]),
+        ] {
+            assert!(error.source().is_none());
+            for field in fields {
+                assert!(error.to_string().contains(&field.to_string()));
+            }
+        }
+    }
+
+    fn allocation_errors() -> [AllocationError; 2] {
+        [
+            AllocationError::BufferTooLarge {
+                element_count: 43,
+                element_size: 8,
+            },
+            AllocationError::ReservationFailed {
+                element_count: 47,
+                element_size: 8,
+                source: Vec::<u8>::new().try_reserve_exact(usize::MAX).unwrap_err(),
+            },
+        ]
+    }
+
+    fn assert_source(error: &dyn Error, count: usize, message: &str) {
+        assert!(error.to_string().contains(message));
+        let source = error.source().unwrap();
+        assert_eq!(source.to_string(), message);
+        match source.downcast_ref::<AllocationError>().unwrap() {
+            AllocationError::BufferTooLarge {
+                element_count,
+                element_size,
+            } => {
+                assert_eq!((*element_count, *element_size), (count, 8));
+                assert!(source.source().is_none());
+            }
+            AllocationError::ReservationFailed {
+                element_count,
+                element_size,
+                ..
+            } => {
+                assert_eq!((*element_count, *element_size), (count, 8));
+                assert!(
+                    source
+                        .source()
+                        .unwrap()
+                        .downcast_ref::<std::collections::TryReserveError>()
+                        .is_some()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn matrix_products_retain_allocation_details_and_source_chain() {
+        for (allocation, count) in allocation_errors().into_iter().zip([43, 47]) {
+            let message = allocation.to_string();
+            let error = MatrixProductError::from(allocation);
+            assert!(matches!(error, MatrixProductError::Allocation { .. }));
+            assert_source(&error, count, &message);
+        }
+    }
+
+    #[test]
+    fn matrix_vector_products_retain_allocation_details_and_source_chain() {
+        for (allocation, count) in allocation_errors().into_iter().zip([43, 47]) {
+            let message = allocation.to_string();
+            let error = MatrixVectorProductError::from(allocation);
+            assert!(matches!(error, MatrixVectorProductError::Allocation { .. }));
+            assert_source(&error, count, &message);
+        }
     }
 }

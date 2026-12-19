@@ -18,8 +18,9 @@ matrices, and owned transpose with fallible output allocation. Their behavior
 is specified in [initialization and transpose](initialization.md). The feature
 also enables [approximate comparison](comparison.md) with validated explicit
 tolerances, [element-wise arithmetic](arithmetic.md), and vector
-[dot products and Euclidean norms](vector-reductions.md). Matrix products,
-factorization, and solve remain under development.
+[dot products and Euclidean norms](vector-reductions.md), plus
+[matrix and matrix-vector products](matrix-products.md). Factorization and
+solve remain under development.
 
 ## Planned v0.1 capabilities
 

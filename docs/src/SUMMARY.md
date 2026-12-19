@@ -8,6 +8,7 @@
 - [Approximate comparison](comparison.md)
 - [Element-wise arithmetic](arithmetic.md)
 - [Dot product and Euclidean norm](vector-reductions.md)
+- [Matrix products](matrix-products.md)
 - [Rust style and API design](style-guide.md)
 - [Numerical contracts](numerics.md)
 - [Testing](testing.md)

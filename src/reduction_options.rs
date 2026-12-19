@@ -1,7 +1,11 @@
-/// Accumulation strategy for [`Vector::dot_using`](crate::Vector::dot_using).
+/// Accumulation strategy for dot products and matrix products.
+///
+/// Used by [`Vector::dot_using`](crate::Vector::dot_using),
+/// [`Matrix::matmul_using`](crate::Matrix::matmul_using), and
+/// [`Matrix::matvec_using`](crate::Matrix::matvec_using).
 ///
 /// Requires `linalg`. The default is [`Compensated`](Self::Compensated).
-/// Algorithm choice does not change length validation or allocation behavior.
+/// Algorithm choice does not change shape validation or allocation behavior.
 ///
 /// ```
 /// use calciria::DotAccumulation;

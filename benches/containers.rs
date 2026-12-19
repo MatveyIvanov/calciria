@@ -17,6 +17,10 @@ mod comparison;
 mod initializers;
 
 #[cfg(feature = "linalg")]
+#[path = "support/products.rs"]
+mod products;
+
+#[cfg(feature = "linalg")]
 #[path = "support/reductions.rs"]
 mod reductions;
 
@@ -74,6 +78,7 @@ criterion_group!(
     initializers::benchmarks,
     comparison::benchmarks,
     arithmetic::benchmarks,
-    reductions::benchmarks
+    reductions::benchmarks,
+    products::benchmarks
 );
 criterion_main!(benches);
