@@ -30,8 +30,9 @@ Apply `#![forbid(unsafe_code)]` to the library. Revisit this rule through an ADR
 
 ## Numerical algorithm selection
 
-Use an operation-specific enum when callers choose a numerical algorithm.
-A short method can delegate to an `_using` method with a documented default.
+Use an operation-specific enum when callers choose a numerical algorithm
+with the same result type and capabilities. A short method can delegate to an
+`_using` method with a documented default.
 The explicit method keeps structural validation and ownership guarantees while
 selecting the numerical kernel before its loop. Name variants after their
 numerical behavior; performance depends on the implementation and workload.
@@ -39,6 +40,14 @@ Do not use global settings or behavior-changing Cargo features for this choice.
 Defaults and variant semantics are public contracts subject to compatibility
 rules. Use non-exhaustive strategy enums when future algorithms must be added
 without breaking downstream matches.
+
+When a choice changes the guarantees or capabilities of the result, use
+concrete policy types and a sealed trait with associated output and error
+types. A generic `_using` method can then express those differences at compile
+time. Encode required inputs in the policy type; do not make a mandatory
+reference an optional field checked only at runtime. Keep the abstraction
+specific to the operation. Invariant-bearing results expose read-only access
+and a consuming conversion to an ordinary mutable value.
 
 ## Comments and API documentation
 

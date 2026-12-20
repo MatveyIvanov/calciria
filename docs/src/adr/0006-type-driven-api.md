@@ -28,4 +28,7 @@ checks or numerical reasoning. Introduce abstractions around demonstrated
 contracts; an interface trait is not required for every structure.
 
 The [style guide](../style-guide.md) applies this rule to ownership, mutation,
-and generic containers.
+and generic containers, including typed per-call policies when the result
+guarantees depend on the selected behavior. The [LU and solve
+specification](../lu-solve.md) applies these principles to factorization
+states and checked solution values.

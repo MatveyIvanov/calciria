@@ -11,4 +11,5 @@ computation. The following capabilities are planned for the release.
 | Matrix operations | Addition, subtraction, scalar multiplication, matrix multiplication, matrix-vector multiplication, and transpose |
 | Vector operations | Addition, subtraction, scalar multiplication, dot product, and Euclidean norm |
 | Comparison | Exact element-wise equality where supported and separate approximate comparison with explicit tolerances for `f64` |
-| Linear systems | LU with partial pivoting, reusable factors, and a one-shot solve with vector right-hand side and result |
+| Linear systems | Square LU with partial pivoting, typed pivot guarantees, reusable factors, and a one-shot solve with vector right-hand side and result |
+| Residual checking | Optional typed solve verification and independent checks of candidates for square or rectangular systems, with explicit componentwise tolerances |
