@@ -19,8 +19,10 @@ is specified in [initialization and transpose](initialization.md). The feature
 also enables [approximate comparison](comparison.md) with validated explicit
 tolerances, [element-wise arithmetic](arithmetic.md), and vector
 [dot products and Euclidean norms](vector-reductions.md), plus
-[matrix and matrix-vector products](matrix-products.md). Factorization and
-solve remain under development.
+[matrix and matrix-vector products](matrix-products.md).
+[LU, solve, and residual checking](lu-solve.md) have a v0.1 specification and
+[independent reference cases](lu-verification.md); their public APIs are not
+implemented yet.
 
 ## Planned v0.1 capabilities
 
@@ -32,7 +34,8 @@ solve remain under development.
 | Matrix operations | Addition, subtraction, scalar multiplication, matrix multiplication, matrix-vector multiplication, transpose |
 | Vector operations | Addition, subtraction, scalar multiplication, dot product, Euclidean norm |
 | Comparison | Exact element-wise equality where supported; separate approximate comparison for `f64` |
-| Linear systems | LU with partial pivoting, reusable factors, and a one-shot solve with vector right-hand side and result |
+| Linear systems | Square LU with partial pivoting, typed pivot guarantees, reusable factors, and a one-shot solve with vector right-hand side and result |
+| Residual checking | Optional typed solve verification and independent checks of candidates for square or rectangular systems, with explicit componentwise tolerances |
 
 Storage and access are generic. Numerical operations in v0.1 support `f64`.
 Matrix and vector sizes are fixed after construction; their elements may be

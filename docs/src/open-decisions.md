@@ -24,21 +24,12 @@ values, and accuracy limits.
 The [matrix-product contract](matrix-products.md) specifies matrix and
 matrix-vector multiplication, accumulation choices, empty dimensions, and
 result allocation errors.
-The remaining decisions below belong to numerical operations and release
-tooling.
-
-## Before the affected API is implemented
-
-| Area | Decision required | Existing constraint |
-| --- | --- | --- |
-| Error API | Numerical error types, payloads, and operation-specific validation precedence | [Structural error enums](container-api.md#structural-errors) and [allocation errors](container-api.md#allocation-errors); public enums are non-exhaustive |
-| LU and solve | Permutation convention, zero/near-zero pivot policy, diagnostics, singular-factor construction versus solve failure, empty systems, exact failure stages | Partial pivoting; finite-input checks; owned reusable factors; square solve |
-| Algorithm references | Operation-specific references, justified error measures and tolerances | Reproducible fixtures and numerical assertion helpers under the [testing policy](testing.md) |
-
-An empty container is valid independently of the decision on solving an empty
-system. Allowing non-finite elements in a container does not require the solver
-to accept them. Producing finite outputs does not establish accuracy on every
-ill-conditioned input.
+The [LU and solve specification](lu-solve.md) defines public numerical error
+schemas, pivot states, validation order, empty systems, typed residual
+checking, and ownership recovery. The [verification contract](lu-verification.md)
+provides independent reference cases and operation-specific error measures.
+Implementation status is tracked in the [scope](overview.md).
+The remaining decisions below concern publication and future extensions.
 
 ## Before implementation infrastructure is finalized
 

@@ -102,10 +102,16 @@ and solve implementation.
 
 The v0.1 solver targets square nonsingular systems using partial pivoting.
 Finite-input checks and detected numerical failures belong to its contract.
-A factorization value represents the checks that construction performed;
-it does not certify good conditioning or small forward error. See
-[numerical contracts](numerics.md) for the numerical guarantees and unresolved
-edge cases.
+A factorization value represents the checks that construction performed. The
+[LU and solve specification](lu-solve.md) distinguishes finite general factors
+from factors whose computed pivots are all nonzero. Only the latter expose
+solve. Neither state certifies good conditioning or small forward error.
+
+Optional residual checking uses typed per-call policies and an immutable
+checked result. Reusing an LU value for a checked solve requires an explicit
+reference matrix; the factors retain no additional copy of the input matrix.
+Independent checking uses the same componentwise criterion for square and
+rectangular systems and preserves the candidate on error.
 
 ## Evolution
 
