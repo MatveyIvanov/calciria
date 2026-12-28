@@ -1,6 +1,6 @@
 # LU and solve verification
 
-The [LU, solve, and residual specification](lu-solve.md) is not implemented yet. These reference fixtures prepare independent numerical evidence for that implementation. Regeneration validates the reference data; they do not exercise factorization, triangular substitution, or residual checking and do not establish a red/green TDD cycle for those APIs. Implementation must add the behavioral tests below under the [testing policy](testing.md).
+The [LU contract](lu-solve.md) is exercised by public integration tests, unit tests, executable rustdoc examples, and compile-fail checks. Factorization tests consume the independent system references below. Solve and residual APIs remain specified but unimplemented; their reference data prepare independent numerical evidence for those operations. Regeneration validates reference data and does not replace behavioral tests under the [testing policy](testing.md).
 
 ## Independent references
 
@@ -91,7 +91,7 @@ These single-row range failures have zero completed rows. Later-row failures nee
 
 ## Required behavioral and type checks
 
-The following cases supplement the numerical fixtures when the public APIs are implemented. They follow the [testing](testing.md), [allocation](container-api.md#allocation), and [benchmarking](benchmarking.md) rules.
+The following cases supplement the numerical fixtures. Implemented LU construction, extraction, and state conversion have behavioral and type checks; solve and residual checks apply when those APIs are implemented. All checks follow the [testing](testing.md), [allocation](container-api.md#allocation), and [benchmarking](benchmarking.md) rules.
 
 | Area | Required checks |
 | --- | --- |
@@ -108,4 +108,4 @@ Public compile-fail examples must isolate each intended restriction and include 
 
 Metamorphic checks use bounded exact dyadic systems or the explicitly budgeted normal-scale examples. Permuting equations must preserve the mathematical solution, with the permutation convention checked separately. Uniform nonzero power-of-two scaling of `A` and `b` preserves the mathematical solution and residual measure while all relevant quantities remain in the documented bounded domain. Compare computed results with the case's justified budget; do not promise global bitwise invariance across underflow, overflow, arbitrary scaling, algorithms, or targets.
 
-Benchmarks arrive with the implemented algorithms. Measure factorization, complete one-shot solving, reused solving, independent checking, and checked solving as distinct workloads, including each public call's allocations. Prepare factors outside timing only for the reuse workload. Check independent accuracy, failure classification, and input preservation outside timing, and align accuracy and allocation scope before comparing another implementation. These reference data introduce no timing threshold or performance claim.
+Factorization benchmarks check analytical factors and reconstruction outside timing; see the [LU workloads](benchmarking.md#lu-factorization). Measure factorization, complete one-shot solving, reused solving, independent checking, and checked solving as distinct workloads, including each public call's allocations. Prepare factors outside timing only for the reuse workload. Check independent accuracy, failure classification, and input preservation outside timing, and align accuracy and allocation scope before comparing another implementation. Reference data alone introduce no timing threshold or performance claim.

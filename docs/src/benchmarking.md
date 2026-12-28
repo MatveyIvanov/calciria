@@ -227,6 +227,55 @@ single-threaded with the selected dependency features; these cases include
 algorithm and layout differences as well as accumulation safeguards.
 [nalgebra 0.33.3 multiplication](https://github.com/dimforge/nalgebra/blob/v0.33.3/src/base/blas_uninit.rs)
 
+### Reusable LU factorization
+
+`benches/support/lu.rs` compares complete strict `Matrix::lu` calls with
+nalgebra 0.33.3 at dimensions 4, 32, and 128. Each call creates an owned
+reusable factorization; factor extraction and solving are not timed.
+Both paths preserve their input: nalgebra's input clone is inside the timed
+closure, as is Calciria's internal factor copy. Native row-major Calciria and
+column-major nalgebra inputs and their layout conversions are prepared outside
+timing. `iter_batched` with `NumIterations(16)` returns the factors and drops
+them outside timing. At dimension 128, each implementation retains at most
+2 MiB of factor elements per batch, plus permutations, allocator, and harness
+overhead. Neither path precomputes factors or reuses their output buffers.
+
+The deterministic dense inputs are constructed from analytical triangular
+factors. With zero-based indices, the unit lower factor has strict-lower
+numerators `[-2,-1,1,2][(3r+c) % 4]` over 512. The upper factor has diagonal
+two and strict-upper numerators `[1,-2,2,-1][(r+3c) % 4]` over 512.
+An integer sum of numerator products constructs `B = L*U`, then one exact
+conversion gives each input entry. The `diagonally_dominant` case uses `B`;
+`row_reversed` reverses its rows and requires exactly `n/2` row exchanges.
+All trailing updates remain dense, including swaps of prior lower entries.
+
+Every off-diagonal factor magnitude is at most `1/256`. For these sizes,
+the diagonal magnitude of `B` is at least `2 - n/65536`; the sum of absolute
+off-diagonal entries in a row is at most `3n/256 + n*n/65536`, which is smaller.
+Each elimination pivot is uniquely largest: its magnitude is two, while
+remaining entries in that pivot column have magnitude at most `1/128`.
+The inputs therefore stay far from zero-pivot and range failures. They are
+bounded, well-conditioned workloads: `||L-I||_inf < 1/2` and
+`||U-2I||_inf < 1/2` give `cond_inf(B) < 5`; row permutation preserves it.
+
+Before timing, each implementation's extracted factors and permutation are
+checked against these analytical expectations, and independent scalar loops
+check `P*A = L*U`. Both original inputs are checked coordinate by coordinate.
+The error budget is zero: pivots are exactly two, multipliers are dyadic,
+and products, updates, and reconstruction sums are multiples of `2^-18`
+with absolute numerator sums below `2^20`. These operations and nalgebra's
+reciprocal multiplication by `1/2` are exact on this domain. The checks do
+not use production multiplication or approximate comparison as an oracle.
+
+Calciria additionally performs finite-input and intermediate-arithmetic
+checks, fallible reservations, and strict computed-zero-pivot rejection. It
+forms multipliers by direct division. nalgebra uses its allocation policy,
+reciprocal multiplication, and permits zero pivots in its factorization.
+The benchmark compares the common finite, nonzero-pivot accuracy domain;
+it does not compare invalid-domain speed or imply equal failure semantics.
+See the [LU contract](lu-solve.md) for the numerical safeguards included in
+Calciria's timings. The alternate general factorization policy is not timed.
+
 ## Running and retaining measurements
 
 Build and run the correctness checks for the benchmark workloads without
@@ -239,8 +288,8 @@ cargo bench --locked --features linalg --bench containers -- --test
 
 The minimal configuration runs six indexed-scan cases. Enabling `linalg` adds
 26 initialization and transpose cases, 56 approximate-comparison cases,
-42 arithmetic cases, 48 vector-reduction cases, and 18 matrix-product cases
-(196 cases in total).
+42 arithmetic cases, 48 vector-reduction cases, 18 matrix-product cases, and 12 LU-factorization
+cases (208 cases in total).
 Both configurations run in the
 existing compiler/platform CI matrix, including
 the MSRV. Regular CI does not collect timing measurements or gate on elapsed

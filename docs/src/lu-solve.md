@@ -1,12 +1,12 @@
 # LU factorization, solve, and residual checking
 
-This is the v0.1 specification. The APIs specified here are not implemented yet. They require the `linalg` feature and operate on `f64`. Generic containers retain their existing [structural contract](container-api.md).
+This is the v0.1 contract. LU factorization, factor access, and pivot-state conversion are implemented. Solves and residual checking are specified but not implemented yet. These numerical APIs require the `linalg` feature and operate on `f64`. Generic containers retain their existing [structural contract](container-api.md).
 
 ## Public types and paths
 
-The crate root exports `Lu<S = NonZeroPivots>`, `NonZeroPivots`, `AnyPivots`, `SolveMode<Solver>`, `NoResidualCheck`, `CheckResidual`, `CheckResidualAgainst<'a>`, `ResidualTolerance`, `ResidualCheckedSolution`, `ResidualReport`, and `ResidualProgress`. `Lu` contains `f64` factors; its parameter represents the pivot invariant. Other scalar types require separate operation-level numerical contracts.
+The crate root exports `Lu<S = NonZeroPivots>`, `NonZeroPivots`, and `AnyPivots`. The solve and residual specification additionally defines root exports `SolveMode<Solver>`, `NoResidualCheck`, `CheckResidual`, `CheckResidualAgainst<'a>`, `ResidualTolerance`, `ResidualCheckedSolution`, `ResidualReport`, and `ResidualProgress`. `Lu` contains `f64` factors; its parameter represents the pivot invariant. Other scalar types require separate operation-level numerical contracts.
 
-The `calciria::error` module exports `LuError`, `LuConversionError`, `SolveError`, `CheckedSolveError`, `ResidualToleranceError`, `ResidualCheckError`, `ResidualEvaluationError`, and the diagnostic enums `LuStage`, `SolveStage`, and `ResidualStage`. `AllocationError` keeps its existing path and contract.
+The `calciria::error` module exports `LuError`, `LuConversionError`, and `LuStage`. The specified solve and residual errors use the same module: `SolveError`, `CheckedSolveError`, `ResidualToleranceError`, `ResidualCheckError`, `ResidualEvaluationError`, `SolveStage`, and `ResidualStage`. `AllocationError` keeps its existing path and contract.
 
 The signatures below are specifications, not runnable examples. All invariant-bearing fields are private. `Lu`, checked solutions, and their reports expose no mutable access to their contents. `Lu` and `ResidualCheckedSolution` implement `Debug`; the marker types `NonZeroPivots` and `AnyPivots` implement `Copy`, `Clone`, and `Debug`. Implementations and seals remain private.
 

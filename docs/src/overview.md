@@ -20,9 +20,13 @@ also enables [approximate comparison](comparison.md) with validated explicit
 tolerances, [element-wise arithmetic](arithmetic.md), and vector
 [dot products and Euclidean norms](vector-reductions.md), plus
 [matrix and matrix-vector products](matrix-products.md).
-[LU, solve, and residual checking](lu-solve.md) have a v0.1 specification and
-[independent reference cases](lu-verification.md); their public APIs are not
-implemented yet.
+[LU factorization](lu-solve.md) provides strict and general pivot states,
+owned factor extraction, permutation iteration, and a consuming transition
+that preserves the general factorization on failure. Construction preserves
+the source matrix and rejects non-finite inputs and detected non-finite
+arithmetic. Solves and residual checking remain specified but unimplemented.
+The [verification contract](lu-verification.md) defines independent reference
+cases for these numerical operations.
 
 ## Planned v0.1 capabilities
 
