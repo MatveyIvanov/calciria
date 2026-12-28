@@ -86,7 +86,7 @@ fn factors_match_independent_analytical_references_and_reconstruct_permuted_inpu
         assert_factors(&general, case.n, case.lower, case.upper, case.permutation);
         assert_exact_reconstruction(&source, &general);
         if case.first_computed_zero_pivot.is_none() {
-            let strict: Lu = source.lu().unwrap();
+            let strict: Lu<NonZeroPivots> = source.lu_using(NonZeroPivots).unwrap();
             assert_factors(&strict, case.n, case.lower, case.upper, case.permutation);
             assert_exact_reconstruction(&source, &strict);
             let converted: Lu<NonZeroPivots> = general.into_nonzero_pivots().unwrap();
@@ -103,7 +103,7 @@ fn zero_pivot_errors_identify_the_first_computed_zero_and_preserve_general_facto
             continue;
         };
         let source = matrix(case.n, case.n, case.a);
-        let error = source.lu().unwrap_err();
+        let error = source.lu_using(NonZeroPivots).unwrap_err();
         assert!(error.source().is_none());
         assert!(
             matches!(error, LuError::ZeroPivot { step } if step == expected_index),
@@ -158,7 +158,7 @@ fn zero_column_skip_continues_with_later_swaps_and_elimination() {
 #[test]
 fn signed_zero_pivots_are_rejected_and_stored_factor_values_are_preserved() {
     let source = matrix(2, 2, &[1.0, 0.0, -0.0, 1.0]);
-    let strict = source.lu().unwrap();
+    let strict = source.lu_using(NonZeroPivots).unwrap();
     // A nonzero pivot uses ordinary division; only skipped multipliers normalize zero.
     assert_eq!(
         strict.lower().unwrap()[(1, 0)].to_bits(),
@@ -168,7 +168,10 @@ fn signed_zero_pivots_are_rejected_and_stored_factor_values_are_preserved() {
     for zero in [0.0_f64, -0.0] {
         let values = [1.0, -0.0, 0.0, 0.0, zero, -0.0, 0.0, zero, zero];
         let source = matrix(3, 3, &values);
-        assert!(matches!(source.lu(), Err(LuError::ZeroPivot { step: 1 })));
+        assert!(matches!(
+            source.lu_using(NonZeroPivots),
+            Err(LuError::ZeroPivot { step: 1 })
+        ));
         let lu = source.lu_allowing_zero_pivots().unwrap();
         assert_eq!(lu.upper().unwrap()[(0, 1)].to_bits(), (-0.0_f64).to_bits());
         assert_eq!(lu.lower().unwrap()[(2, 1)].to_bits(), 0);
@@ -177,7 +180,10 @@ fn signed_zero_pivots_are_rejected_and_stored_factor_values_are_preserved() {
             Err(LuConversionError::ZeroPivot { index: 1, .. })
         ));
         let scalar = matrix(1, 1, &[zero]);
-        assert!(matches!(scalar.lu(), Err(LuError::ZeroPivot { step: 0 })));
+        assert!(matches!(
+            scalar.lu_using(NonZeroPivots),
+            Err(LuError::ZeroPivot { step: 0 })
+        ));
         let general = scalar.lu_allowing_zero_pivots().unwrap();
         assert_eq!(general.upper().unwrap()[(0, 0)].to_bits(), zero.to_bits());
         assert_preserved(&source, 3, 3, &values);
@@ -189,7 +195,7 @@ fn finite_nonzero_pivots_have_no_small_magnitude_cutoff() {
     for pivot in [f64::from_bits(1), f64::MIN_POSITIVE, 2.0_f64.powi(-500)] {
         for pivot in [pivot, -pivot] {
             let source = matrix(2, 2, &[pivot, 0.0, 0.0, pivot]);
-            let strict = source.lu().unwrap();
+            let strict = source.lu_using(NonZeroPivots).unwrap();
             assert_factors(
                 &strict,
                 2,
@@ -228,7 +234,7 @@ fn finite_underflow_in_division_and_update_products_is_permitted() {
     ] {
         let source = matrix(2, 2, &values);
         assert_factors(
-            &source.lu().unwrap(),
+            &source.lu_using(NonZeroPivots).unwrap(),
             2,
             &expected_lower,
             &expected_upper,
@@ -251,7 +257,7 @@ fn tiny_pivots_use_direct_division_and_updates_do_not_fuse() {
     // Direct tiny/tiny is one; forming a reciprocal first would overflow.
     let source = matrix(2, 2, &[tiny, 1.0, tiny, 2.0]);
     assert_factors(
-        &source.lu().unwrap(),
+        &source.lu_using(NonZeroPivots).unwrap(),
         2,
         &[1.0, 0.0, 1.0, 1.0],
         &[tiny, 1.0, 0.0, 1.0],
@@ -263,7 +269,10 @@ fn tiny_pivots_use_direct_division_and_updates_do_not_fuse() {
     let e = 2.0_f64.powi(-52);
     let values = [1.0, 1.0 + e, 1.0 - e, 1.0];
     let source = matrix(2, 2, &values);
-    assert!(matches!(source.lu(), Err(LuError::ZeroPivot { step: 1 })));
+    assert!(matches!(
+        source.lu_using(NonZeroPivots),
+        Err(LuError::ZeroPivot { step: 1 })
+    ));
     let general = source.lu_allowing_zero_pivots().unwrap();
     assert_eq!(general.upper().unwrap()[(1, 1)], 0.0);
     assert!(matches!(
@@ -276,7 +285,7 @@ fn tiny_pivots_use_direct_division_and_updates_do_not_fuse() {
 #[test]
 fn empty_factors_satisfy_both_states_and_conversion() {
     let source = matrix(0, 0, &[]);
-    let strict: Lu = source.lu().unwrap();
+    let strict: Lu<NonZeroPivots> = source.lu_using(NonZeroPivots).unwrap();
     let general: Lu<AnyPivots> = source.lu_allowing_zero_pivots().unwrap();
     assert_factors(&strict, 0, &[], &[], &[]);
     assert_factors(&general, 0, &[], &[], &[]);
@@ -287,7 +296,7 @@ fn empty_factors_satisfy_both_states_and_conversion() {
 fn factors_outlive_the_source_and_extracted_matrices_have_independent_ownership() {
     let (strict, general) = {
         let mut source = matrix(2, 2, &[4.0, 1.0, 1.0, 3.0]);
-        let strict = source.lu().unwrap();
+        let strict = source.lu_using(NonZeroPivots).unwrap();
         let general = source.lu_allowing_zero_pivots().unwrap();
         source[(0, 0)] = f64::NAN;
         source[(1, 1)] = -100.0;
@@ -328,7 +337,7 @@ fn square_shape_validation_precedes_finite_scans_and_extreme_empty_dimensions() 
         let values = vec![f64::NAN; rows * cols];
         let source = matrix(rows, cols, &values);
         for error in [
-            source.lu().unwrap_err(),
+            source.lu_using(NonZeroPivots).unwrap_err(),
             source.lu_allowing_zero_pivots().unwrap_err(),
         ] {
             assert!(error.source().is_none());
@@ -353,7 +362,7 @@ fn finite_scans_reject_the_first_row_major_invalid_value_before_arithmetic() {
             }
             let source = matrix(3, 3, &values);
             for error in [
-                source.lu().unwrap_err(),
+                source.lu_using(NonZeroPivots).unwrap_err(),
                 source.lu_allowing_zero_pivots().unwrap_err(),
             ] {
                 assert!(error.source().is_none());
@@ -399,7 +408,7 @@ fn arithmetic_failures_report_the_first_working_coordinate_and_step() {
     ] {
         let source = matrix(n, n, &values);
         for error in [
-            source.lu().unwrap_err(),
+            source.lu_using(NonZeroPivots).unwrap_err(),
             source.lu_allowing_zero_pivots().unwrap_err(),
         ] {
             assert!(error.source().is_none());
@@ -457,7 +466,7 @@ fn bounded_row_permutations_and_power_of_two_scaling_preserve_analytical_factors
                 .map(|expected| order.iter().position(|row| row == expected).unwrap())
                 .collect();
             let source = matrix(3, 3, &values);
-            let lu = source.lu().unwrap();
+            let lu = source.lu_using(NonZeroPivots).unwrap();
             assert_factors(&lu, 3, case.lower, &upper, &permutation);
             assert_exact_reconstruction(&source, &lu);
             assert_preserved(&source, 3, 3, &values);
@@ -490,4 +499,35 @@ fn public_pivot_markers_support_copy_clone_and_debug() {
     fn requires_traits<T: Copy + Clone + std::fmt::Debug>() {}
     requires_traits::<AnyPivots>();
     requires_traits::<NonZeroPivots>();
+}
+
+#[test]
+fn default_lu_accepts_zero_pivots() {
+    let source = Matrix::from_vec(1, 1, vec![0.0]).unwrap();
+    let lu = source
+        .lu()
+        .expect("default factorization permits zero pivots");
+    assert_eq!(lu.upper().unwrap()[(0, 0)], 0.0);
+}
+
+#[test]
+fn explicit_policies_match_default_and_preserve_strict_rejection() {
+    for value in [0.0, -0.0, 2.0] {
+        let source = Matrix::from_vec(1, 1, vec![value]).unwrap();
+        let default: Lu = source.lu().unwrap();
+        let general: Lu<AnyPivots> = source.lu_using(AnyPivots).unwrap();
+        assert_eq!(
+            bits(&default.upper().unwrap()),
+            bits(&general.upper().unwrap())
+        );
+        assert_eq!(
+            bits(&default.lower().unwrap()),
+            bits(&general.lower().unwrap())
+        );
+        let strict = source.lu_using(NonZeroPivots);
+        assert_eq!(strict.is_ok(), value != 0.0);
+        if let Err(error) = strict {
+            assert!(matches!(error, LuError::ZeroPivot { step: 0 }));
+        }
+    }
 }

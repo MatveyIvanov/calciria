@@ -35,7 +35,8 @@
 //! # LU factorization
 //!
 //! [`Matrix::lu`](crate::Matrix::lu) creates an owned [`Lu`](crate::Lu) whose
-//! computed pivots are nonzero. [`Matrix::lu_allowing_zero_pivots`](crate::Matrix::lu_allowing_zero_pivots)
+//! computed pivots may be zero. `lu_using(NonZeroPivots)` explicitly requires
+//! nonzero computed pivots. [`Matrix::lu_allowing_zero_pivots`](crate::Matrix::lu_allowing_zero_pivots)
 //! permits zero pivots in a distinct state. Both preserve the source, require a
 //! finite square input, and reject detected non-finite arithmetic. Factor
 //! extraction copies `L` and `U`; permutation iteration follows `P * A = L * U`.

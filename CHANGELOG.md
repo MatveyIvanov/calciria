@@ -4,6 +4,9 @@
 
 ### Added
 
+- Typed `lu_using` policies; `lu()` and the default `Lu` type permit zero
+  pivots. Select `NonZeroPivots` explicitly for strict factorization.
+
 - Owned square `f64` LU factorization under `linalg`, with partial pivoting,
   strict and general pivot states, typed failures, factor extraction, and
   permutation iteration. Consuming pivot validation reuses the buffers and

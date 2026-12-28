@@ -229,7 +229,7 @@ algorithm and layout differences as well as accumulation safeguards.
 
 ### Reusable LU factorization
 
-`benches/support/lu.rs` compares complete strict `Matrix::lu` calls with
+`benches/support/lu.rs` compares complete strict `Matrix::lu_using(NonZeroPivots)` calls with
 nalgebra 0.33.3 at dimensions 4, 32, and 128. Each call creates an owned
 reusable factorization; factor extraction and solving are not timed.
 Both paths preserve their input: nalgebra's input clone is inside the timed

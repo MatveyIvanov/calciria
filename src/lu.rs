@@ -17,6 +17,51 @@ pub struct NonZeroPivots;
 #[derive(Copy, Clone, Debug)]
 pub struct AnyPivots;
 
+/// A sealed LU policy that determines the computed pivot invariant.
+///
+/// Implemented by [`AnyPivots`] and [`NonZeroPivots`]. Their associated states
+/// are themselves, so the selected policy determines the returned `Lu` type.
+///
+/// ```compile_fail,E0277
+/// use calciria::{AnyPivots, LuMode};
+/// struct External;
+/// impl LuMode for External { type PivotState = AnyPivots; }
+/// ```
+///
+/// ```
+/// use calciria::{AnyPivots, LuMode, NonZeroPivots};
+/// fn accepts_mode<M: LuMode>(_: M) {}
+/// accepts_mode(AnyPivots);
+/// accepts_mode(NonZeroPivots);
+/// ```
+pub trait LuMode: private::Sealed {
+    /// The invariant established for the returned factorization.
+    type PivotState;
+}
+
+mod private {
+    use super::{AnyPivots, NonZeroPivots};
+
+    pub trait Sealed {
+        const ALLOW_ZERO: bool;
+    }
+
+    impl Sealed for AnyPivots {
+        const ALLOW_ZERO: bool = true;
+    }
+
+    impl Sealed for NonZeroPivots {
+        const ALLOW_ZERO: bool = false;
+    }
+}
+
+impl LuMode for AnyPivots {
+    type PivotState = AnyPivots;
+}
+impl LuMode for NonZeroPivots {
+    type PivotState = NonZeroPivots;
+}
+
 /// An owned, square partial-pivot LU factorization of finite `f64` values.
 ///
 /// Requires `linalg`. The permutation satisfies `P * A = L * U` mathematically:
@@ -24,8 +69,8 @@ pub struct AnyPivots;
 /// not reconstruct the input exactly. The source matrix is preserved and is
 /// not retained by the factorization.
 ///
-/// The default [`NonZeroPivots`] state excludes computed zero pivots. The
-/// [`AnyPivots`] state permits them. Neither state certifies conditioning or
+/// The default [`AnyPivots`] state permits computed zero pivots. The
+/// explicitly selected [`NonZeroPivots`] state excludes them. Neither state certifies conditioning or
 /// nonsingularity in exact arithmetic. Both states expose owned factor copies
 /// and a borrowed permutation iterator without mutable access to stored data.
 ///
@@ -36,7 +81,7 @@ pub struct AnyPivots;
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let lu: Lu<NonZeroPivots> = {
 ///     let matrix = Matrix::from_vec(2, 2, vec![1.0, 2.0, 4.0, 3.0])?;
-///     matrix.lu()?
+///     matrix.lu_using(NonZeroPivots)?
 /// };
 /// assert_eq!(lu.permutation().collect::<Vec<_>>(), [1, 0]);
 /// assert_eq!(lu.lower()?[(1, 0)], 0.25);
@@ -56,14 +101,14 @@ pub struct AnyPivots;
 /// lu.factors[0] = 0.0;
 /// ```
 #[derive(Debug)]
-pub struct Lu<S = NonZeroPivots> {
+pub struct Lu<S = AnyPivots> {
     factors: Vec<f64>,
     permutation: Vec<usize>,
     state: PhantomData<S>,
 }
 
 impl Matrix<f64> {
-    /// Factorizes a square finite matrix, rejecting computed zero pivots.
+    /// Factorizes a square finite matrix, permitting computed zero pivots.
     ///
     /// Requires `linalg`. Uses partial row pivoting with the largest absolute
     /// remaining column entry; ties choose the first current row. A pivot is
@@ -72,7 +117,7 @@ impl Matrix<f64> {
     /// Multipliers use direct division. Trailing updates use separately rounded
     /// multiplication and subtraction in ascending row and column order. Each
     /// arithmetic result must be finite; finite underflow is permitted. The
-    /// returned value guarantees finite factors and nonzero computed pivots,
+    /// returned value guarantees finite factors,
     /// not conditioning or exact nonsingularity.
     ///
     /// Preserves the source on every path. Copies elements and creates a
@@ -83,8 +128,8 @@ impl Matrix<f64> {
     ///
     /// Checks squareness, then all input elements in logical row-major order,
     /// then both buffer layouts before either reservation. Reports failures
-    /// through [`LuError`]. During factorization the first computed zero pivot
-    /// or non-finite arithmetic result terminates the operation.
+    /// through [`LuError`]. During factorization the first non-finite
+    /// arithmetic result terminates the operation. Zero columns are skipped.
     ///
     /// # Examples
     ///
@@ -109,8 +154,43 @@ impl Matrix<f64> {
     /// let matrix = Matrix::from_vec(1, 1, vec![1_i32]).unwrap();
     /// let lu = matrix.lu();
     /// ```
-    pub fn lu(&self) -> Result<Lu<NonZeroPivots>, LuError> {
-        let (factors, permutation) = factorize::<false>(self, allocate_factors)?;
+    pub fn lu(&self) -> Result<Lu<AnyPivots>, LuError> {
+        self.lu_using(AnyPivots)
+    }
+
+    /// Factorizes with an explicit pivot policy determining the result state.
+    ///
+    /// `AnyPivots` permits computed zeros; `NonZeroPivots` rejects the first
+    /// computed zero with `LuError::ZeroPivot`. Both preserve all finite-input,
+    /// arithmetic, allocation, and ownership guarantees of [`lu`](Self::lu).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LuError`] for the failures described by [`lu`](Self::lu),
+    /// and for a zero pivot when `NonZeroPivots` is selected.
+    ///
+    /// ```
+    /// use calciria::{AnyPivots, Lu, Matrix, NonZeroPivots};
+    /// let matrix = Matrix::from_vec(1, 1, vec![0.0]).unwrap();
+    /// let general: Lu = matrix.lu().unwrap();
+    /// let explicit: Lu<AnyPivots> = matrix.lu_using(AnyPivots).unwrap();
+    /// assert_eq!(general.upper().unwrap(), explicit.upper().unwrap());
+    /// assert!(matrix.lu_using(NonZeroPivots).is_err());
+    /// ```
+    ///
+    /// A runtime boolean is not a typed pivot policy.
+    ///
+    /// ```compile_fail,E0277
+    /// use calciria::Matrix;
+    /// let matrix = Matrix::from_vec(1, 1, vec![1.0]).unwrap();
+    /// let lu = matrix.lu_using(true);
+    /// ```
+    pub fn lu_using<M: LuMode>(&self, _mode: M) -> Result<Lu<M::PivotState>, LuError> {
+        let (factors, permutation) = if M::ALLOW_ZERO {
+            factorize::<true>(self, allocate_factors)?
+        } else {
+            factorize::<false>(self, allocate_factors)?
+        };
         Ok(Lu {
             factors,
             permutation,
@@ -151,12 +231,7 @@ impl Matrix<f64> {
     /// let strict: Lu<NonZeroPivots> = matrix.lu_allowing_zero_pivots().unwrap();
     /// ```
     pub fn lu_allowing_zero_pivots(&self) -> Result<Lu<AnyPivots>, LuError> {
-        let (factors, permutation) = factorize::<true>(self, allocate_factors)?;
-        Ok(Lu {
-            factors,
-            permutation,
-            state: PhantomData,
-        })
+        self.lu()
     }
 }
 
@@ -353,16 +428,24 @@ fn factorize<const ALLOW_ZERO: bool>(
             }
             continue;
         }
-        for row in step + 1..n {
-            let multiplier = factors[row * n + step] / pivot;
+        let (processed, trailing) = factors.split_at_mut((step + 1) * n);
+        let pivot_tail = &processed[step * n + step + 1..];
+        for (offset, row_values) in trailing.chunks_exact_mut(n).enumerate() {
+            let row = step + 1 + offset;
+            let multiplier = row_values[step] / pivot;
             finite(multiplier, step, row, step, LuStage::MultiplierDivision)?;
-            factors[row * n + step] = multiplier;
-            for col in step + 1..n {
-                let product = multiplier * factors[step * n + col];
+            row_values[step] = multiplier;
+            for (offset, (value, &pivot_value)) in row_values[step + 1..]
+                .iter_mut()
+                .zip(pivot_tail)
+                .enumerate()
+            {
+                let col = step + 1 + offset;
+                let product = multiplier * pivot_value;
                 finite(product, step, row, col, LuStage::UpdateProduct)?;
-                let updated = factors[row * n + col] - product;
+                let updated = *value - product;
                 finite(updated, step, row, col, LuStage::UpdateSubtraction)?;
-                factors[row * n + col] = updated;
+                *value = updated;
             }
         }
     }

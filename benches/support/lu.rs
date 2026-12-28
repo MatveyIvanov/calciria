@@ -1,6 +1,6 @@
 use std::hint::black_box;
 
-use calciria::Matrix;
+use calciria::{Matrix, NonZeroPivots};
 use criterion::{BatchSize, BenchmarkId, Criterion};
 use nalgebra::{DMatrix, DVector};
 
@@ -44,7 +44,7 @@ fn input_value(row: usize, col: usize, dimension: usize, reversed: bool) -> f64 
 
 fn check_factorization(calciria: &Matrix, nalgebra: &DMatrix<f64>, reversed: bool) {
     let dimension = calciria.row_count();
-    let factors = calciria.lu().unwrap();
+    let factors = calciria.lu_using(NonZeroPivots).unwrap();
     let reference_factors = nalgebra.clone().lu();
     assert_eq!(factors.dimension(), dimension);
     let lower = factors.lower().unwrap();
@@ -117,7 +117,7 @@ pub(super) fn benchmarks(criterion: &mut Criterion) {
             group.bench_function(BenchmarkId::new("calciria", dimension), |bencher| {
                 bencher.iter_batched(
                     || black_box(&calciria),
-                    |matrix| matrix.lu().unwrap(),
+                    |matrix| matrix.lu_using(NonZeroPivots).unwrap(),
                     BATCH_SIZE,
                 );
             });

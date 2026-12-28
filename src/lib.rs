@@ -158,7 +158,7 @@ let _ = Matrix::<f64>::lu_allowing_zero_pivots;
 ```
 
 ```compile_fail,E0432
-use calciria::{Lu, AnyPivots, NonZeroPivots};
+use calciria::{Lu, LuMode, AnyPivots, NonZeroPivots};
 ```
 
 ```compile_fail,E0432
@@ -198,4 +198,4 @@ pub use reduction_options::{DotAccumulation, NormAlgorithm};
 #[cfg(feature = "linalg")]
 mod lu;
 #[cfg(feature = "linalg")]
-pub use lu::{AnyPivots, Lu, NonZeroPivots};
+pub use lu::{AnyPivots, Lu, LuMode, NonZeroPivots};
