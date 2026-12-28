@@ -3,6 +3,9 @@
 use std::error::Error;
 use std::fmt;
 
+#[cfg(feature = "linalg")]
+pub use crate::lu::error::{LuConversionError, LuError, LuStage};
+
 /// An error returned by [`Matrix::from_vec`](crate::Matrix::from_vec).
 ///
 /// [`Error::source`] returns `None`. Use the variant fields to inspect an

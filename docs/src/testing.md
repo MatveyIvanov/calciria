@@ -192,9 +192,12 @@ retain a minimal failing case.
 The [LU and residual verification specification](lu-verification.md) defines
 exact-rational systems, analytical factors, candidate residuals, numerical
 budgets, and API restrictions for the [LU contract](lu-solve.md). These
-references prepare verification of the specified API; regenerating reference
-data does not test an unimplemented factorization, solve, or checker. Add the
-public behavior tests and intended failing cases with those implementations.
+system references are consumed by `tests/lu_factorization.rs`, alongside
+validation, ownership, pivot-state, and arithmetic-failure cases. LU unit tests
+check packed storage, allocation order, and buffer reuse. Solve and residual
+references prepare verification of their specified APIs; regenerating reference
+data does not exercise those unimplemented operations. Add their public
+behavior tests and intended failing cases with their implementations.
 
 ## Numerical tests
 

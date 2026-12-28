@@ -13,10 +13,7 @@ fn with_capacity_using<T>(
     reserve: impl FnOnce(&mut Vec<T>, usize) -> Result<(), TryReserveError>,
 ) -> Result<Vec<T>, AllocationError> {
     let element_size = size_of::<T>();
-    Layout::array::<T>(element_count).map_err(|_| AllocationError::BufferTooLarge {
-        element_count,
-        element_size,
-    })?;
+    validate_layout::<T>(element_count)?;
 
     let mut elements = Vec::new();
     reserve(&mut elements, element_count).map_err(|source| AllocationError::ReservationFailed {
@@ -25,6 +22,15 @@ fn with_capacity_using<T>(
         source,
     })?;
     Ok(elements)
+}
+
+pub(crate) fn validate_layout<T>(element_count: usize) -> Result<(), AllocationError> {
+    Layout::array::<T>(element_count)
+        .map(|_| ())
+        .map_err(|_| AllocationError::BufferTooLarge {
+            element_count,
+            element_size: size_of::<T>(),
+        })
 }
 
 #[cfg(test)]

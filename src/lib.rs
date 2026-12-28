@@ -8,7 +8,8 @@
 //! build. The optional `linalg` feature enables `f64` zero and identity
 //! initialization, owned transpose, approximate comparison, arithmetic, vector
 //! dot products, Euclidean norms, and matrix products with explicit algorithm
-//! selection, and the linear-algebra module.
+//! selection, owned LU factorization with typed pivot states, and the
+//! linear-algebra module.
 //!
 //! The [design manual](https://github.com/MatveyIvanov/calciria/blob/main/docs/src/overview.md)
 //! defines the planned scope, architecture, and numerical contracts.
@@ -18,7 +19,7 @@
     not(feature = "linalg"),
     doc = r"
 Without `linalg`, numerical initializers, transpose, approximate comparison,
-arithmetic, dot products, Euclidean norms, and matrix products are unavailable.
+arithmetic, dot products, Euclidean norms, matrix products, and LU are unavailable.
 Enable the feature to use the examples in the linear-algebra API reference.
 
 ```compile_fail,E0599
@@ -146,6 +147,24 @@ use calciria::error::MatrixProductError;
 use calciria::error::MatrixVectorProductError;
 ```
 
+```compile_fail,E0599
+use calciria::Matrix;
+let _ = Matrix::<f64>::lu;
+```
+
+```compile_fail,E0599
+use calciria::Matrix;
+let _ = Matrix::<f64>::lu_allowing_zero_pivots;
+```
+
+```compile_fail,E0432
+use calciria::{Lu, LuMode, AnyPivots, NonZeroPivots};
+```
+
+```compile_fail,E0432
+use calciria::error::{LuError, LuConversionError, LuStage};
+```
+
 "
 )]
 
@@ -175,3 +194,8 @@ mod reduction;
 mod reduction_options;
 #[cfg(feature = "linalg")]
 pub use reduction_options::{DotAccumulation, NormAlgorithm};
+
+#[cfg(feature = "linalg")]
+mod lu;
+#[cfg(feature = "linalg")]
+pub use lu::{AnyPivots, Lu, LuMode, NonZeroPivots};

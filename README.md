@@ -9,7 +9,9 @@ comparison with validated tolerances, addition, subtraction, and scalar
 multiplication. Vectors provide compensated dot products and scaled Euclidean
 norms without allocation. Explicit algorithm enums also select uncompensated
 dot products and unscaled norms. Checked matrix and matrix-vector products
-use the same accumulation choices and allocate new owned results. See the
+use the same accumulation choices and allocate new owned results. Square LU
+factorization provides strict and general pivot states, owned factor copies,
+a permutation iterator, and a consuming state transition. See the
 [v0.1 scope](docs/src/overview.md).
 
 Calciria is designed around generic owning containers, explicit ownership and
@@ -23,7 +25,7 @@ runtime dependencies.
 No features are enabled by default. `Matrix`, `Vector`, and their structural
 errors are available in every build. `linalg` enables `f64` initialization,
 owned transpose, approximate comparison, element-wise arithmetic, vector
-reductions, and the linear-algebra module.
+reductions, matrix products, LU factorization, and the linear-algebra module.
 The [architecture](docs/src/architecture.md) specifies how generic containers
 and numerical functionality fit together.
 

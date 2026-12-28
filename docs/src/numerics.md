@@ -45,8 +45,8 @@ empty shapes, and element-wise semantics.
 
 The [v0.1 LU and solve specification](lu-solve.md) defines square
 partial-pivot factorization with owned factors and permutation information.
-These APIs are specified but not implemented yet. General factors may contain
-computed zero pivots; the strict state required by solve excludes them without
+Factorization and pivot-state conversion are implemented; solves and residual
+checking remain specified. General factors may contain computed zero pivots; the strict state required by solve excludes them without
 an automatic near-zero threshold. Both states require finite factors, and
 construction preserves the source matrix. Empty square systems are valid.
 

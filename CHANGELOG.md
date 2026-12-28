@@ -4,9 +4,19 @@
 
 ### Added
 
+- Typed `lu_using` policies; `lu()` and the default `Lu` type permit zero
+  pivots. Select `NonZeroPivots` explicitly for strict factorization.
+
+- Owned square `f64` LU factorization under `linalg`, with partial pivoting,
+  strict and general pivot states, typed failures, factor extraction, and
+  permutation iteration. Consuming pivot validation reuses the buffers and
+  preserves the general factorization on failure.
+- LU numerical, ownership, allocation-order, and API-restriction tests;
+  allocation-inclusive benchmarks against nalgebra with analytical checks.
+
 - A v0.1 specification for typed LU states, reusable and one-shot solves,
   explicit residual-verification policies, and recoverable verification errors.
-  The specified LU, solve, and residual-checking APIs are not implemented yet.
+  The specified solve and residual-checking APIs are not implemented yet.
 - Independent linear-system and residual reference cases for numerical
   verification of the specified algorithms.
 

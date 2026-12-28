@@ -1,12 +1,12 @@
 # LU factorization, solve, and residual checking
 
-This is the v0.1 specification. The APIs specified here are not implemented yet. They require the `linalg` feature and operate on `f64`. Generic containers retain their existing [structural contract](container-api.md).
+This is the v0.1 contract. LU factorization, factor access, and pivot-state conversion are implemented. Solves and residual checking are specified but not implemented yet. These numerical APIs require the `linalg` feature and operate on `f64`. Generic containers retain their existing [structural contract](container-api.md).
 
 ## Public types and paths
 
-The crate root exports `Lu<S = NonZeroPivots>`, `NonZeroPivots`, `AnyPivots`, `SolveMode<Solver>`, `NoResidualCheck`, `CheckResidual`, `CheckResidualAgainst<'a>`, `ResidualTolerance`, `ResidualCheckedSolution`, `ResidualReport`, and `ResidualProgress`. `Lu` contains `f64` factors; its parameter represents the pivot invariant. Other scalar types require separate operation-level numerical contracts.
+The crate root exports `Lu<S = AnyPivots>`, `NonZeroPivots`, `AnyPivots`, and the sealed `LuMode` trait. The solve and residual specification additionally defines root exports `SolveMode<Solver>`, `NoResidualCheck`, `CheckResidual`, `CheckResidualAgainst<'a>`, `ResidualTolerance`, `ResidualCheckedSolution`, `ResidualReport`, and `ResidualProgress`. `Lu` contains `f64` factors; its parameter represents the pivot invariant. Other scalar types require separate operation-level numerical contracts.
 
-The `calciria::error` module exports `LuError`, `LuConversionError`, `SolveError`, `CheckedSolveError`, `ResidualToleranceError`, `ResidualCheckError`, `ResidualEvaluationError`, and the diagnostic enums `LuStage`, `SolveStage`, and `ResidualStage`. `AllocationError` keeps its existing path and contract.
+The `calciria::error` module exports `LuError`, `LuConversionError`, and `LuStage`. The specified solve and residual errors use the same module: `SolveError`, `CheckedSolveError`, `ResidualToleranceError`, `ResidualCheckError`, `ResidualEvaluationError`, `SolveStage`, and `ResidualStage`. `AllocationError` keeps its existing path and contract.
 
 The signatures below are specifications, not runnable examples. All invariant-bearing fields are private. `Lu`, checked solutions, and their reports expose no mutable access to their contents. `Lu` and `ResidualCheckedSolution` implement `Debug`; the marker types `NonZeroPivots` and `AnyPivots` implement `Copy`, `Clone`, and `Debug`. Implementations and seals remain private.
 
@@ -14,11 +14,12 @@ The signatures below are specifications, not runnable examples. All invariant-be
 
 `Lu<AnyPivots>` owns finite factors and a row permutation. Its computed upper-triangular diagonal may contain zeros. `Lu<NonZeroPivots>` additionally guarantees that every stored upper-triangular diagonal entry compares unequal to `0.0`. Both signs of zero count as zero. The threshold is exactly zero; there is no near-zero cutoff or conditioning test.
 
-The strict state is the default type parameter and the result of `Matrix::lu`. Only `Lu<NonZeroPivots>` provides solve methods. General factorization supports inspection and a consuming transition to the strict state.
+The general state is the default type parameter and the result of `Matrix::lu`. `Matrix::lu_using(AnyPivots)` selects it explicitly; `Matrix::lu_using(NonZeroPivots)` selects strict construction. `LuMode::PivotState` determines the returned state at compile time. External implementations of `LuMode` are prohibited. Only `Lu<NonZeroPivots>` provides solve methods. General factorization supports inspection and a consuming transition to the strict state.
 
 | Receiver | Signature | Meaning |
 | --- | --- | --- |
-| `Matrix<f64>` | `fn lu(&self) -> Result<Lu<NonZeroPivots>, LuError>` | Factorize, rejecting the first computed zero pivot |
+| `Matrix<f64>` | `fn lu(&self) -> Result<Lu<AnyPivots>, LuError>` | Factorize, retaining zero pivots |
+| `Matrix<f64>` | `fn lu_using<M: LuMode>(&self, mode: M) -> Result<Lu<M::PivotState>, LuError>` | Select general or strict construction explicitly |
 | `Matrix<f64>` | `fn lu_allowing_zero_pivots(&self) -> Result<Lu<AnyPivots>, LuError>` | Factorize, retaining zero pivots |
 | Either LU state | `fn dimension(&self) -> usize` | Order of the square factorization |
 | Either LU state | `fn lower(&self) -> Result<Matrix<f64>, AllocationError>` | Return a fresh unit lower-triangular matrix |
@@ -131,7 +132,7 @@ All shape checks precede any element inspection. Finite-input checks precede lay
 
 | Operation | Shape checks, in order | Finite scans, in order | New buffers |
 | --- | --- | --- | --- |
-| Either matrix LU constructor | Matrix must be square | Matrix | Factor elements, permutation |
+| Matrix LU, any policy | Matrix must be square | Matrix | Factor elements, permutation |
 | Matrix solve, either policy | Matrix must be square; right-hand side length must equal its order | Matrix, right-hand side | Factor elements, permutation, solution |
 | Raw strict-LU solve | Right-hand side length must equal LU dimension | Right-hand side | Solution |
 | Checked strict-LU solve | Reference matrix must be `n x n`; right-hand side length must be `n` | Reference matrix, right-hand side | Solution |

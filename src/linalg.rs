@@ -32,12 +32,22 @@
 //!   Both return new owned results and default to compensated accumulation.
 //!   Their `_using` variants select a [`DotAccumulation`](crate::DotAccumulation).
 //!
-//! # Specified v0.1 LU and solve API
+//! # LU factorization
 //!
-//! LU factorization, solves, and residual checking are specified but are not
-//! implemented yet. The [versioned contract](https://github.com/MatveyIvanov/calciria/blob/main/docs/src/lu-solve.md)
-//! defines owned pivot states, the `P * A = L * U` convention, strict and general
-//! construction, and shared one-shot and reusable solve behavior.
+//! [`Matrix::lu`](crate::Matrix::lu) creates an owned [`Lu`](crate::Lu) whose
+//! computed pivots may be zero. `lu_using(NonZeroPivots)` explicitly requires
+//! nonzero computed pivots. [`Matrix::lu_allowing_zero_pivots`](crate::Matrix::lu_allowing_zero_pivots)
+//! permits zero pivots in a distinct state. Both preserve the source, require a
+//! finite square input, and reject detected non-finite arithmetic. Factor
+//! extraction copies `L` and `U`; permutation iteration follows `P * A = L * U`.
+//! A consuming state transition validates the stored diagonal and recovers
+//! the original general factorization on failure.
+//!
+//! # Specified v0.1 solve API
+//!
+//! Solves and residual checking are specified but are not implemented yet.
+//! The [versioned contract](https://github.com/MatveyIvanov/calciria/blob/main/docs/src/lu-solve.md)
+//! defines shared one-shot and reusable solve behavior.
 //!
 //! Typed `solve_using` policies distinguish a plain solution vector from an
 //! immutable result that passed an explicit componentwise residual check.
