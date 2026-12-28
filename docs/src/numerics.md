@@ -43,18 +43,30 @@ empty shapes, and element-wise semantics.
 
 ## LU factorization and linear systems
 
-The `linalg` feature provides LU factorization with partial pivoting for the
-v0.1 solve of square nonsingular systems \\(Ax=b\\). The factorization owns its
-computed factors and preserves the input matrix. It can be reused with multiple vector right-hand
-sides of the required length. The one-shot solve uses the same factorization
-implementation and returns a newly owned solution vector.
+The [v0.1 LU and solve specification](lu-solve.md) defines square
+partial-pivot factorization with owned factors and permutation information.
+These APIs are specified but not implemented yet. General factors may contain
+computed zero pivots; the strict state required by solve excludes them without
+an automatic near-zero threshold. Both states require finite factors, and
+construction preserves the source matrix. Empty square systems are valid.
 
-The solve path checks the matrix and right-hand side for compatible dimensions
-and finite entries. It reports detected numerical breakdown and non-finite
-output as errors. Successful factorization establishes that its documented
-checks passed. The treatment of zero pivots, near-singularity, empty systems,
-and singular factorization construction is tracked in
-[open decisions](open-decisions.md), along with failure stages and diagnostics.
+Solves return new owned vectors and share one implementation between one-shot
+and reusable paths. Dimensions precede finite-input validation, then buffer
+allocation and numerical computation. Detected non-finite arithmetic is an
+error; a successful numerical result does not establish forward accuracy.
+
+Optional residual checking uses a validated explicit tolerance and the
+componentwise backward-error criterion. It computes a scaled, compensated
+estimate from the supplied original matrix, right-hand side, and candidate.
+A checked value records passage of the computed criterion; it is not an exact
+arithmetic certificate. Nonzero values disappearing to zero in specified
+verification operations produce a range error. Verification failures preserve
+the candidate and available diagnostics. The same checker accepts rectangular
+systems independently of LU.
+
+The [verification contract](lu-verification.md) separates exact mathematical
+references, floating-point diagnostic behavior, reconstruction, backward
+error, and forward error.
 
 ## Accuracy and stability
 

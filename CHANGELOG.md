@@ -4,6 +4,12 @@
 
 ### Added
 
+- A v0.1 specification for typed LU states, reusable and one-shot solves,
+  explicit residual-verification policies, and recoverable verification errors.
+  The specified LU, solve, and residual-checking APIs are not implemented yet.
+- Independent linear-system and residual reference cases for numerical
+  verification of the specified algorithms.
+
 - Checked `matmul` and `matvec` methods with new owned outputs, typed shape and
   allocation errors, and explicit `_using` accumulation choices.
 

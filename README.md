@@ -72,6 +72,7 @@ workflow.
 - [Approximate comparison](docs/src/comparison.md)
 - [Element-wise arithmetic](docs/src/arithmetic.md)
 - [Dot product and Euclidean norm](docs/src/vector-reductions.md)
+- [LU and solve specification](docs/src/lu-solve.md) and [reference cases](docs/src/lu-verification.md)
 - [Rust style and API design](docs/src/style-guide.md)
 - [Numerical contracts](docs/src/numerics.md)
 - [Testing](docs/src/testing.md) and [benchmarking](docs/src/benchmarking.md)

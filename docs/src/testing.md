@@ -187,6 +187,15 @@ order, and any rounding performed during conversion. Required checks use fixed
 fixtures; add a seeded generator only when a specific algorithm needs it and
 retain a minimal failing case.
 
+## LU and residual reference coverage
+
+The [LU and residual verification specification](lu-verification.md) defines
+exact-rational systems, analytical factors, candidate residuals, numerical
+budgets, and API restrictions for the [LU contract](lu-solve.md). These
+references prepare verification of the specified API; regenerating reference
+data does not test an unimplemented factorization, solve, or checker. Add the
+public behavior tests and intended failing cases with those implementations.
+
 ## Numerical tests
 
 - Use an independent reference for every algorithm. Use analytical results

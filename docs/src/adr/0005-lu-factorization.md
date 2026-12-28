@@ -22,7 +22,8 @@ convenience and reusable paths aligned. Benchmarks must distinguish one-shot
 solve, factorization, and reuse workloads.
 
 The factorization type guarantees the checks performed by construction;
-its existence does not certify conditioning. Pivot thresholds, singular
-factorization construction, failure stages, diagnostics, and empty-system
-behavior require detailed contracts before implementation. See
-[numerical contracts](../numerics.md) and [open decisions](../open-decisions.md).
+its existence does not certify conditioning. The [LU and solve
+specification](../lu-solve.md) defines pivot states, zero-pivot handling,
+failure stages, diagnostics, empty systems, and optional residual checking.
+These operation-level details follow the type-driven design and numerical
+verification principles.

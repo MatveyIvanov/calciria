@@ -31,3 +31,18 @@
 //! - [`Matrix::matvec`](crate::Matrix::matvec) computes a matrix-vector product.
 //!   Both return new owned results and default to compensated accumulation.
 //!   Their `_using` variants select a [`DotAccumulation`](crate::DotAccumulation).
+//!
+//! # Specified v0.1 LU and solve API
+//!
+//! LU factorization, solves, and residual checking are specified but are not
+//! implemented yet. The [versioned contract](https://github.com/MatveyIvanov/calciria/blob/main/docs/src/lu-solve.md)
+//! defines owned pivot states, the `P * A = L * U` convention, strict and general
+//! construction, and shared one-shot and reusable solve behavior.
+//!
+//! Typed `solve_using` policies distinguish a plain solution vector from an
+//! immutable result that passed an explicit componentwise residual check.
+//! Checking through stored factors requires a supplied reference matrix.
+//! Independent candidate checking also accepts rectangular systems and
+//! preserves the candidate in verification errors. See the
+//! [reference and verification contract](https://github.com/MatveyIvanov/calciria/blob/main/docs/src/lu-verification.md)
+//! for numerical measures and planned behavior coverage.

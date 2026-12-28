@@ -8,6 +8,8 @@ from pathlib import Path
 import struct
 import sys
 
+from linear_system_references import reference_fixtures
+
 
 FIXTURES = Path(__file__).resolve().parents[1] / "tests/fixtures"
 
@@ -469,6 +471,7 @@ def main():
         "vector_reductions.rs": vector_reduction_reference(),
         "matrix_products.rs": matrix_product_reference(),
     }
+    fixtures.update(reference_fixtures())
     for name, expected in fixtures.items():
         fixture = FIXTURES / name
         if args.check:
